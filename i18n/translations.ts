@@ -9,7 +9,7 @@
  *  - `**texto**` → negriña (só nos textos legais, ver `RichText`).
  *
  * Os contidos que veñen do backend (pratos, viños, eventos, horario...) non
- * se traducen aquí: amósanse tal e como se gardan no CMR.
+ * se traducen aquí: amósanse tal e como se gardan no CRM.
  */
 
 export type Lang = 'gl' | 'es' | 'en';
@@ -235,7 +235,7 @@ const gl = {
   maintenance: {
     defaultMessage: 'Estamos a poñer a punto a taberna. Volvemos moi pronto.',
     previewBadge: 'Modo mantemento · só ti ves a web',
-    previewTitle: 'Ir ao CMR para desactivar o modo mantemento',
+    previewTitle: 'Ir ao CRM para desactivar o modo mantemento',
   },
   legal: {
     noticeTitle: 'Aviso legal',
@@ -539,7 +539,7 @@ const es: Messages = {
   maintenance: {
     defaultMessage: 'Estamos poniendo a punto la taberna. Volvemos muy pronto.',
     previewBadge: 'Modo mantenimiento · solo tú ves la web',
-    previewTitle: 'Ir al CMR para desactivar el modo mantenimiento',
+    previewTitle: 'Ir al CRM para desactivar el modo mantenimiento',
   },
   legal: {
     noticeTitle: 'Aviso legal',
@@ -841,7 +841,7 @@ const en: Messages = {
   maintenance: {
     defaultMessage: 'We’re getting the tavern ready. We’ll be back very soon.',
     previewBadge: 'Maintenance mode · only you can see the site',
-    previewTitle: 'Go to the CMR to turn off maintenance mode',
+    previewTitle: 'Go to the CRM to turn off maintenance mode',
   },
   legal: {
     noticeTitle: 'Legal notice',

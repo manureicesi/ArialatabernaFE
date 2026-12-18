@@ -26,7 +26,7 @@ interface CMRSectionProps {
 const MAINTENANCE_KEY = 'modo-mantenimiento';
 const MAINTENANCE_MESSAGE_KEY = 'mensaje-mantenimiento';
 const RESERVATIONS_KEY = 'reserva-activa';
-// Axuda que se amosa no CMR baixo cada clave de configuración.
+// Axuda que se amosa no CRM baixo cada clave de configuración.
 const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'direccion': 'Enderezo en texto que se amosa na web (reservas, pé de páxina e páxina de mantemento).',
   'url-google-maps': 'Ligazón de Google Maps do local. En Google Maps: Compartir → Copiar ligazón (https://maps.app.goo.gl/...). Baleira = enderezo sen ligazón.',
@@ -524,7 +524,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     return undefined;
   };
 
-  // Restaurar a sesión (cookie HttpOnly) ao volver ao CMR desde a web.
+  // Restaurar a sesión (cookie HttpOnly) ao volver ao CRM desde a web.
   useEffect(() => {
     let cancelled = false;
     backendApi.session
@@ -2245,7 +2245,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
         <div className="relative w-full max-w-md animate-in fade-in zoom-in-95">
           <div className="text-center mb-10">
             <div className="text-white text-3xl font-black tracking-[0.2em]">A RIALA</div>
-            <div className="text-[#8aa64a] text-xs tracking-[0.6em] mt-2">TABERNA · CMR</div>
+            <div className="text-[#8aa64a] text-xs tracking-[0.6em] mt-2">TABERNA · CRM</div>
           </div>
           <form onSubmit={handleLogin} className="bg-white/[0.04] backdrop-blur-xl border border-white/10 rounded-2xl p-8 space-y-5 shadow-2xl">
             <div>
@@ -2304,7 +2304,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       <header className="bg-[#0d0f0a] text-white">
         <div className="max-w-7xl mx-auto px-6 md:px-12 py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-black tracking-[0.15em]">A RIALA <span className="font-light text-[#8aa64a]">CMR</span></h1>
+            <h1 className="text-2xl font-black tracking-[0.15em]">A RIALA <span className="font-light text-[#8aa64a]">CRM</span></h1>
             <p className="text-white/40 text-xs tracking-widest uppercase mt-1">Panel de xestión e relación con clientes</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

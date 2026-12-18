@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 interface HeroBackgroundProps {
-  /** Portadas configuradas en el CMR (una o varias). */
+  /** Portadas configuradas en el CRM (una o varias). */
   images: string[];
   /** Imagen de reserva cuando no hay portadas. */
   fallbackUrl: string;

@@ -5,7 +5,7 @@ interface MenuTagsAdminProps {
   auth: BasicAuth;
   /** food = etiquetas da carta; wine = etiquetas dos viños. */
   group: 'food' | 'wine';
-  /** Avisa ao CMR de que cambiaron as etiquetas (para refrescar o selector dos pratos/viños). */
+  /** Avisa ao CRM de que cambiaron as etiquetas (para refrescar o selector dos pratos/viños). */
   onChanged?: () => void;
 }
 

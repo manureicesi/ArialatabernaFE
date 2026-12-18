@@ -58,7 +58,7 @@ const App: React.FC = () => {
       case Section.COOKIES:
         return '/cookies';
       case Section.CMR:
-        return '/cmr';
+        return '/crm';
       default:
         return '/home';
     }
@@ -87,7 +87,7 @@ const App: React.FC = () => {
     if (clean === '/legal') return Section.LEGAL;
     if (clean === '/privacidade') return Section.PRIVACY;
     if (clean === '/cookies') return Section.COOKIES;
-    if (clean === '/cmr' || clean === '/admin') return Section.CMR;
+    if (clean === '/crm' || clean === '/cmr' || clean === '/admin') return Section.CMR;
     return Section.HOME;
   };
 
@@ -499,7 +499,7 @@ const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canSeeSite]);
 
-  // Nome da categoría no idioma activo: o configurado no CMR, se non o do dicionario, se non o orixinal.
+  // Nome da categoría no idioma activo: o configurado no CRM, se non o do dicionario, se non o orixinal.
   const categoryLabel = (name: string): string => {
     const cat = eventCategories.find((c) => c.name === name);
     if (lang === 'es' && cat?.nameEs) return cat.nameEs;

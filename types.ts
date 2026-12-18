@@ -32,7 +32,7 @@ export interface MenuItem {
   wineType?: string;
 }
 
-/** As categorías xestiónanse no CMR (táboa event_categories), polo que xa non son unha lista fixa. */
+/** As categorías xestiónanse no CRM (táboa event_categories), polo que xa non son unha lista fixa. */
 export type EventCategory = string;
 
 export interface EventItem {

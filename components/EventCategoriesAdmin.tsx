@@ -3,7 +3,7 @@ import { apiErrorMessage, backendApi, BackendEventCategory, BasicAuth } from '..
 
 interface EventCategoriesAdminProps {
   auth: BasicAuth;
-  /** Avisa ao CMR de que a lista cambiou (para refrescar o selector do formulario). */
+  /** Avisa ao CRM de que a lista cambiou (para refrescar o selector do formulario). */
   onChanged?: (categories: BackendEventCategory[]) => void;
 }
 
