@@ -221,7 +221,6 @@ const gl = {
     accept: 'Aceptar',
   },
   maintenance: {
-    place: 'Zona dos Viños · A Estrada',
     defaultMessage: 'Estamos a poñer a punto a taberna. Volvemos moi pronto.',
     previewBadge: 'Modo mantemento · só ti ves a web',
     previewTitle: 'Ir ao CMR para desactivar o modo mantemento',
@@ -514,7 +513,6 @@ const es: Messages = {
     accept: 'Aceptar',
   },
   maintenance: {
-    place: 'Zona dos Viños · A Estrada',
     defaultMessage: 'Estamos poniendo a punto la taberna. Volvemos muy pronto.',
     previewBadge: 'Modo mantenimiento · solo tú ves la web',
     previewTitle: 'Ir al CMR para desactivar el modo mantenimiento',
@@ -805,7 +803,6 @@ const en: Messages = {
     accept: 'Accept',
   },
   maintenance: {
-    place: 'Zona dos Viños · A Estrada',
     defaultMessage: 'We’re getting the tavern ready. We’ll be back very soon.',
     previewBadge: 'Maintenance mode · only you can see the site',
     previewTitle: 'Go to the CMR to turn off maintenance mode',
