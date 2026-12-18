@@ -6,6 +6,7 @@ type UpcomingEventsSectionProps = {
   events: EventItem[];
   onEventClick?: (event: EventItem) => void;
   onSeeAll?: () => void;
+  categoryLabel?: (name: string) => string;
   title?: string;
 };
 
@@ -22,6 +23,7 @@ const UpcomingEventsSection: React.FC<UpcomingEventsSectionProps> = ({
   onEventClick,
   onSeeAll,
   title,
+  categoryLabel,
 }) => {
   const { t } = useI18n();
   const upcoming = useMemo(() => {
@@ -71,7 +73,7 @@ const UpcomingEventsSection: React.FC<UpcomingEventsSectionProps> = ({
                 <div className="p-8">
                   <div className="flex justify-between items-center gap-6 mb-6">
                     <span className="text-[10px] bg-[#4a5d23]/10 text-[#4a5d23] px-2.5 py-1 uppercase font-black tracking-widest">
-                      {translateValue(t.events.categories, event.category)}
+                      {categoryLabel ? categoryLabel(event.category) : translateValue(t.events.categories, event.category)}
                     </span>
                     <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-widest whitespace-nowrap">
                       {event.date}

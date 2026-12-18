@@ -45,6 +45,7 @@ const gl = {
   nav: {
     home: 'Inicio',
     events: 'Axenda',
+    gallery: 'Galería',
     menu: 'A Carta',
     reservations: 'Reservas',
     projects: 'Proxectos',
@@ -108,6 +109,17 @@ const gl = {
       Doce: 'Doce',
       Espumoso: 'Espumoso',
     } as Record<string, string>,
+  },
+  gallery: {
+    title: 'Galería',
+    subtitle: 'Momentos da Riala',
+    all: 'Todas',
+    folders: 'Carpetas',
+    empty: 'Aínda non hai fotos nesta galería.',
+    openPhoto: 'Ampliar a foto',
+    viewer: 'Visor de fotos',
+    previous: 'Foto anterior',
+    next: 'Foto seguinte',
   },
   reservations: {
     titleStart: 'Reserva a túa',
@@ -337,6 +349,7 @@ const es: Messages = {
   nav: {
     home: 'Inicio',
     events: 'Agenda',
+    gallery: 'Galería',
     menu: 'La Carta',
     reservations: 'Reservas',
     projects: 'Proyectos',
@@ -400,6 +413,17 @@ const es: Messages = {
       Doce: 'Dulce',
       Espumoso: 'Espumoso',
     },
+  },
+  gallery: {
+    title: 'Galería',
+    subtitle: 'Momentos de A Riala',
+    all: 'Todas',
+    folders: 'Carpetas',
+    empty: 'Todavía no hay fotos en esta galería.',
+    openPhoto: 'Ampliar la foto',
+    viewer: 'Visor de fotos',
+    previous: 'Foto anterior',
+    next: 'Foto siguiente',
   },
   reservations: {
     titleStart: 'Reserva tu',
@@ -627,6 +651,7 @@ const en: Messages = {
   nav: {
     home: 'Home',
     events: 'What’s on',
+    gallery: 'Gallery',
     menu: 'Menu',
     reservations: 'Book a table',
     projects: 'Projects',
@@ -690,6 +715,17 @@ const en: Messages = {
       Doce: 'Sweet',
       Espumoso: 'Sparkling',
     },
+  },
+  gallery: {
+    title: 'Gallery',
+    subtitle: 'Moments at A Riala',
+    all: 'All',
+    folders: 'Folders',
+    empty: 'There are no photos in this gallery yet.',
+    openPhoto: 'Enlarge photo',
+    viewer: 'Photo viewer',
+    previous: 'Previous photo',
+    next: 'Next photo',
   },
   reservations: {
     titleStart: 'Book your',

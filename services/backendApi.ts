@@ -43,10 +43,11 @@ const request = async <T>(path: string, method: HttpMethod, body?: unknown, auth
     credentials: 'same-origin',
     headers: {
       'X-Requested-With': 'XMLHttpRequest',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      // Con FormData o navegador pon o Content-Type (con boundary) por si só.
+      ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...(authHeader ? { Authorization: authHeader } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? (body instanceof FormData ? body : JSON.stringify(body)) : undefined,
   });
 
   if (!res.ok) {
@@ -266,6 +267,52 @@ const extractAdminConfigList = (
   return Array.isArray(res.items) ? res.items : [];
 };
 
+/** Extrae a mensaxe lexible dun erro da API (`{"detail": "..."}`). */
+export const apiErrorMessage = (err: unknown, fallback: string): string => {
+  if (err instanceof ApiError) {
+    try {
+      const detail = JSON.parse(err.message)?.detail;
+      if (typeof detail === 'string' && detail) return detail;
+    } catch {
+      // non era JSON
+    }
+  }
+  return fallback;
+};
+
+export type BackendPhoto = {
+  id: number;
+  uid: string;
+  filename: string;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  folderId: number | null;
+  isCover: boolean;
+  coverOrder: number;
+  url: string;
+  thumbUrl: string;
+  createdAt: string;
+};
+
+export type BackendPhotoFolder = { id: number; name: string; position: number; isPublic: boolean; count: number };
+
+export type BackendPublicPhoto = { id: string; folderId: number | null; width: number; height: number; url: string; thumbUrl: string };
+
+export type BackendGallery = {
+  folders: Array<{ id: number; name: string; count: number }>;
+  photos: Array<BackendPublicPhoto>;
+};
+
+export type BackendEventCategory = {
+  id: number;
+  name: string;
+  nameEs?: string | null;
+  nameEn?: string | null;
+  position: number;
+  eventCount: number;
+};
+
 export type BackendSiteStatus = {
   maintenance: boolean;
   message?: string | null;
@@ -279,6 +326,9 @@ export type BackendSession = {
 
 export const backendApi = {
   getStatus: () => request<BackendSiteStatus>('/api/v1/status', 'GET'),
+  getGallery: () => request<BackendGallery>('/api/v1/gallery', 'GET'),
+  getCovers: () => request<Array<BackendPublicPhoto>>('/api/v1/covers', 'GET'),
+  getEventCategories: () => request<Array<BackendEventCategory>>('/api/v1/event-categories', 'GET'),
   session: {
     login: (auth: BasicAuth) => request<BackendSession>('/api/v1/auth/session', 'POST', undefined, auth),
     check: () => request<BackendSession>('/api/v1/auth/session', 'GET'),
@@ -329,6 +379,36 @@ export const backendApi = {
     request<{ id: string; status: 'RECEIVED' }>('/api/v1/contacts/projects', 'POST', payload),
 
   admin: {
+    listPhotos: (auth: BasicAuth) => request<Array<BackendPhoto>>('/api/v1/admin/photos', 'GET', undefined, auth),
+    uploadPhoto: (auth: BasicAuth, file: Blob, filename: string, folderId: number | null) => {
+      const form = new FormData();
+      form.append('file', file, filename);
+      if (folderId !== null) form.append('folder_id', String(folderId));
+      return request<BackendPhoto>('/api/v1/admin/photos', 'POST', form, auth);
+    },
+    updatePhoto: (auth: BasicAuth, id: number, payload: { folderId?: number | null; filename?: string }) =>
+      request<BackendPhoto>(`/api/v1/admin/photos/${id}`, 'PUT', payload, auth),
+    movePhotos: (auth: BasicAuth, ids: number[], folderId: number | null) =>
+      request<{ moved: number }>('/api/v1/admin/photos/move', 'POST', { ids, folderId }, auth),
+    deletePhotos: (auth: BasicAuth, ids: number[]) =>
+      request<{ deleted: number }>('/api/v1/admin/photos/delete', 'POST', { ids }, auth),
+    setCovers: (auth: BasicAuth, ids: number[]) => request<Array<BackendPhoto>>('/api/v1/admin/covers', 'PUT', { ids }, auth),
+    listPhotoFolders: (auth: BasicAuth) => request<Array<BackendPhotoFolder>>('/api/v1/admin/photo-folders', 'GET', undefined, auth),
+    createPhotoFolder: (auth: BasicAuth, name: string, isPublic = true) =>
+      request<BackendPhotoFolder>('/api/v1/admin/photo-folders', 'POST', { name, isPublic }, auth),
+    updatePhotoFolder: (auth: BasicAuth, id: number, payload: { name?: string; isPublic?: boolean }) =>
+      request<BackendPhotoFolder>(`/api/v1/admin/photo-folders/${id}`, 'PUT', payload, auth),
+    deletePhotoFolder: (auth: BasicAuth, id: number) => request<void>(`/api/v1/admin/photo-folders/${id}`, 'DELETE', undefined, auth),
+    listEventCategories: (auth: BasicAuth) =>
+      request<Array<BackendEventCategory>>('/api/v1/admin/event-categories', 'GET', undefined, auth),
+    createEventCategory: (auth: BasicAuth, payload: { name: string; nameEs?: string; nameEn?: string }) =>
+      request<BackendEventCategory>('/api/v1/admin/event-categories', 'POST', payload, auth),
+    updateEventCategory: (auth: BasicAuth, id: number, payload: { name: string; nameEs?: string; nameEn?: string }) =>
+      request<BackendEventCategory>(`/api/v1/admin/event-categories/${id}`, 'PUT', payload, auth),
+    deleteEventCategory: (auth: BasicAuth, id: number) =>
+      request<void>(`/api/v1/admin/event-categories/${id}`, 'DELETE', undefined, auth),
+    reorderEventCategories: (auth: BasicAuth, ids: number[]) =>
+      request<Array<BackendEventCategory>>('/api/v1/admin/event-categories/order', 'PUT', { ids }, auth),
     listConfig: (auth: BasicAuth) =>
       request<BackendAdminConfigListResponse | Array<BackendAdminConfigItem>>('/api/v1/admin/config', 'GET', undefined, auth).then(extractAdminConfigList),
     setConfig: (auth: BasicAuth, key: string, value: string) =>

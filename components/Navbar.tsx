@@ -26,6 +26,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentSection, onNavigate, isLightBack
   const navItems = [
     { label: t.nav.home, id: Section.HOME },
     { label: t.nav.events, id: Section.EVENTS },
+    { label: t.nav.gallery, id: Section.GALLERY },
     { label: t.nav.menu, id: Section.MENU },
     { label: t.nav.reservations, id: Section.RESERVATIONS },
     { label: t.nav.projects, id: Section.PROJECTS },

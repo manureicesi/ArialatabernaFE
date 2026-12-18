@@ -12,11 +12,13 @@ import MaintenancePage from './components/MaintenancePage';
 import { translateValue, useI18n } from './i18n/LanguageContext';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import AddressLink from './components/AddressLink';
+import GallerySection from './components/GallerySection';
+import HeroBackground from './components/HeroBackground';
 import { Section, MenuItem, EventItem, Reservation, ProjectProposal } from './types';
-import { backendApi, BackendReservationOut } from './services/backendApi';
+import { backendApi, BackendReservationOut, BackendGallery, BackendPublicPhoto, BackendEventCategory } from './services/backendApi';
 
 const App: React.FC = () => {
-  const { t, locale } = useI18n();
+  const { t, locale, lang } = useI18n();
   const [activeSection, setActiveSection] = useState<Section>(Section.HOME);
   const [reservationDetailId, setReservationDetailId] = useState<string | null>(null);
   const [reservationDetail, setReservationDetail] = useState<BackendReservationOut | null>(null);
@@ -37,6 +39,8 @@ const App: React.FC = () => {
         return '/home';
       case Section.EVENTS:
         return '/axenda';
+      case Section.GALLERY:
+        return '/galeria';
       case Section.MENU:
         return '/carta';
       case Section.RESERVATIONS:
@@ -73,6 +77,7 @@ const App: React.FC = () => {
     const clean = String(pathname || '/').trim().toLowerCase();
     if (clean === '/' || clean === '/home') return Section.HOME;
     if (clean === '/axenda') return Section.EVENTS;
+    if (clean === '/galeria') return Section.GALLERY;
     if (clean === '/carta') return Section.MENU;
     if (clean === '/reservas' || clean.startsWith('/reservas/')) return Section.RESERVATIONS;
     if (clean === '/proxectos') return Section.PROJECTS;
@@ -208,6 +213,11 @@ const App: React.FC = () => {
   const [foodCategoryOrder, setFoodCategoryOrder] = useState<Array<string>>([]);
   const [wineCategoryOrder, setWineCategoryOrder] = useState<Array<string>>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [eventCategories, setEventCategories] = useState<BackendEventCategory[]>([]);
+  const [covers, setCovers] = useState<BackendPublicPhoto[]>([]);
+  const [isCoversResolved, setIsCoversResolved] = useState(false);
+  const [gallery, setGallery] = useState<BackendGallery | null>(null);
+  const [isGalleryLoading, setIsGalleryLoading] = useState(false);
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [proposals, setProposals] = useState<ProjectProposal[]>([]);
 
@@ -344,6 +354,27 @@ const App: React.FC = () => {
       });
 
     backendApi
+      .getCovers()
+      .then((items) => {
+        if (!cancelled) setCovers(Array.isArray(items) ? items : []);
+      })
+      .catch(() => {
+        // backend sen portadas (versión antiga): úsase a imaxe configurada ou a por defecto
+      })
+      .finally(() => {
+        if (!cancelled) setIsCoversResolved(true);
+      });
+
+    backendApi
+      .getEventCategories()
+      .then((items) => {
+        if (!cancelled) setEventCategories(Array.isArray(items) ? items : []);
+      })
+      .catch(() => {
+        // sen categorías configuradas: os filtros saen das que usan os eventos
+      });
+
+    backendApi
       .getEvents()
       .then((items) => {
         if (cancelled) return;
@@ -420,6 +451,47 @@ const App: React.FC = () => {
       };
     });
   }, [events, locale]);
+
+  // A galería cárgase só cando se abre a sección.
+  useEffect(() => {
+    if (activeSection !== Section.GALLERY || !canSeeSite || gallery) return;
+    let cancelled = false;
+    setIsGalleryLoading(true);
+    backendApi
+      .getGallery()
+      .then((g) => {
+        if (!cancelled) setGallery(g);
+      })
+      .catch(() => {
+        if (!cancelled) setGallery({ folders: [], photos: [] });
+      })
+      .finally(() => {
+        if (!cancelled) setIsGalleryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSection, canSeeSite, gallery]);
+
+  // Nome da categoría no idioma activo: o configurado no CMR, se non o do dicionario, se non o orixinal.
+  const categoryLabel = (name: string): string => {
+    const cat = eventCategories.find((c) => c.name === name);
+    if (lang === 'es' && cat?.nameEs) return cat.nameEs;
+    if (lang === 'en' && cat?.nameEn) return cat.nameEn;
+    return translateValue(t.events.categories, name);
+  };
+
+  // Filtros da axenda: só as categorías que teñen eventos, na orde configurada.
+  const eventFilterOptions = useMemo(() => {
+    const used = new Set(events.map((e) => String(e.category)).filter(Boolean));
+    const ordered = eventCategories.map((c) => c.name).filter((n) => used.has(n));
+    const extras = [...used].filter((n) => !eventCategories.some((c) => c.name === n));
+    return ['Todos', ...ordered, ...extras];
+  }, [events, eventCategories]);
+
+  useEffect(() => {
+    if (eventFilter !== 'Todos' && events.length > 0 && !eventFilterOptions.includes(eventFilter)) setEventFilter('Todos');
+  }, [eventFilter, eventFilterOptions, events.length]);
 
   const filteredEvents = useMemo(() => {
     if (eventFilter === 'Todos') return localizedEvents;
@@ -772,11 +844,11 @@ const App: React.FC = () => {
           <div className="animate-in fade-in duration-1000">
             <section className="relative h-screen flex items-center justify-center overflow-hidden">
               <div className="absolute inset-0 z-0">
-                {isConfigResolved ? (
-                  <img
-                    src={homeHeroImageUrl ? homeHeroImageUrl : defaultHomeHeroImageUrl}
+                {isConfigResolved && isCoversResolved ? (
+                  <HeroBackground
+                    images={covers.map((c) => c.url)}
+                    fallbackUrl={homeHeroImageUrl ? homeHeroImageUrl : defaultHomeHeroImageUrl}
                     alt={t.home.heroImageAlt}
-                    className="w-full h-full object-cover opacity-40 scale-105 animate-pulse-slow"
                   />
                 ) : (
                   <div className="w-full h-full bg-black"></div>
@@ -859,6 +931,7 @@ const App: React.FC = () => {
 
             <UpcomingEventsSection
               events={localizedEvents}
+              categoryLabel={categoryLabel}
               onEventClick={(ev) => setSelectedEvent(ev)}
               onSeeAll={() => navigateToSection(Section.EVENTS)}
             />
@@ -874,7 +947,7 @@ const App: React.FC = () => {
                   <p className="text-[#4a5d23] font-bold tracking-[0.3em] text-sm uppercase">{t.events.subtitle}</p>
                 </div>
                 <div className="flex gap-2 overflow-x-auto pb-4 no-scrollbar">
-                  {['Todos', 'Concerto', 'Cata', 'Exposición', '[·] de encontro'].map(cat => (
+                  {eventFilterOptions.map(cat => (
                     <button 
                       key={cat} 
                       onClick={() => setEventFilter(cat)}
@@ -882,7 +955,7 @@ const App: React.FC = () => {
                         eventFilter === cat ? 'bg-[#4a5d23] border-[#4a5d23] text-white' : 'border-gray-200 text-gray-500 hover:text-black hover:border-black'
                       }`}
                     >
-                      {cat === 'Todos' ? t.common.all : translateValue(t.events.categories, cat)}
+                      {cat === 'Todos' ? t.common.all : categoryLabel(cat)}
                     </button>
                   ))}
                 </div>
@@ -900,7 +973,7 @@ const App: React.FC = () => {
                     </div>
                     <div className="p-8">
                       <div className="flex justify-between items-center mb-6">
-                        <span className="text-[10px] bg-[#4a5d23]/10 text-[#4a5d23] px-2.5 py-1 uppercase font-black tracking-widest">{translateValue(t.events.categories, event.category)}</span>
+                        <span className="text-[10px] bg-[#4a5d23]/10 text-[#4a5d23] px-2.5 py-1 uppercase font-black tracking-widest">{categoryLabel(event.category)}</span>
                         <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-widest">{event.date}</span>
                       </div>
                       <h3 className="text-2xl font-bold uppercase tracking-tight mb-4 group-hover:text-[#4a5d23] transition-colors">{event.title}</h3>
@@ -919,6 +992,12 @@ const App: React.FC = () => {
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {activeSection === Section.GALLERY && (
+          <div className="pt-40 pb-32 bg-[#fbfbfb] min-h-screen text-black">
+            <GallerySection gallery={gallery} isLoading={isGalleryLoading} />
           </div>
         )}
 
@@ -1051,6 +1130,7 @@ const App: React.FC = () => {
               <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">{t.footer.navigation}</h4>
               <button onClick={() => navigateToSection(Section.MENU)} className="block hover:text-white transition-colors">{t.nav.menu}</button>
               <button onClick={() => navigateToSection(Section.EVENTS)} className="block hover:text-white transition-colors">{t.nav.events}</button>
+              <button onClick={() => navigateToSection(Section.GALLERY)} className="block hover:text-white transition-colors">{t.nav.gallery}</button>
               <button onClick={() => navigateToSection(Section.RESERVATIONS)} className="block hover:text-white transition-colors">{t.nav.reservations}</button>
               <button onClick={() => navigateToSection(Section.PROJECTS)} className="block hover:text-white transition-colors">{t.nav.projects}</button>
             </div>
@@ -1087,7 +1167,7 @@ const App: React.FC = () => {
                 <button type="button" onClick={() => setSelectedEvent(null)} aria-label={t.common.close} className="absolute top-4 right-4 z-10 h-10 w-10 flex items-center justify-center bg-white/90 text-black text-xl hover:bg-black hover:text-white transition-colors">×</button>
                 <div className="md:w-1/2 aspect-square md:aspect-auto"><img src={selectedEvent.image} alt="" className="w-full h-full object-cover grayscale" /></div>
                 <div className="md:w-1/2 p-12 flex flex-col justify-center">
-                    <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.4em] mb-4 block">{translateValue(t.events.categories, selectedEvent.category)}</span>
+                    <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.4em] mb-4 block">{categoryLabel(selectedEvent.category)}</span>
                     <h2 className="text-5xl font-black mb-8 uppercase tracking-tighter leading-none">{selectedEvent.title}</h2>
                     <div className="flex gap-8 mb-10 text-xs font-bold uppercase tracking-widest text-black/60">
                       <div className="flex items-center gap-2">

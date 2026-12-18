@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Reservation, MenuItem, EventItem, ProjectProposal, EventCategory } from '../types';
 import { COLORS } from '../constants';
 import { safeExternalUrl } from './AddressLink';
+import GalleryAdmin from './GalleryAdmin';
+import EventCategoriesAdmin from './EventCategoriesAdmin';
 import { ApiError, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
 interface CMRSectionProps {
@@ -60,7 +62,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [auth, setAuth] = useState<BasicAuth | null>(null);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'reservations' | 'customers' | 'menu' | 'events' | 'proposals' | 'config'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'reservations' | 'customers' | 'menu' | 'events' | 'proposals' | 'gallery' | 'config'>('dashboard');
 
   const [serviceWindowDate, setServiceWindowDate] = useState('');
   const [serviceWindowDateEnd, setServiceWindowDateEnd] = useState('');
@@ -190,6 +192,10 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const [newEventLocationName, setNewEventLocationName] = useState('');
   const [newEventIsPublished, setNewEventIsPublished] = useState(true);
   const [newEventCat, setNewEventCat] = useState<EventCategory>('Concerto');
+  // Categorías configurables (as carga EventCategoriesAdmin); mentres tanto, as de sempre.
+  const [eventCategoryNames, setEventCategoryNames] = useState<string[]>([
+    'Exposición', 'Zona dos viños', 'Cata', '[·] de encontro', 'Concerto', 'Arte escénica', 'Humor', 'Palabra dita e escrita',
+  ]);
 
   const mappedAdminReservations = useMemo<Array<Reservation>>(() => {
     return (adminReservations || []).map((r) => {
@@ -1394,6 +1400,17 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const renderEventManagement = () => (
       <div>
+         {auth && (
+           <EventCategoriesAdmin
+             auth={auth}
+             onChanged={(list) => {
+               const names = list.map((c) => c.name);
+               if (names.length) setEventCategoryNames(names);
+               // Se a categoría escollida foi renomeada/borrada, pasar á primeira dispoñible.
+               setNewEventCat((cur) => (names.length && !names.includes(cur) && editEventId === null ? names[0] : cur));
+             }}
+           />
+         )}
          <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-8 border-l-4" style={{ borderLeftColor: editEventId !== null ? '#3b82f6' : COLORS.mossGreen }}>
               <h3 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-4">{editEventId !== null ? 'Editando Evento' : 'Novo Evento'}</h3>
               {eventSaveError && (
@@ -1407,14 +1424,9 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   <input type="datetime-local" required value={newEventDateStart} onChange={e => setNewEventDateStart(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <input type="datetime-local" value={newEventDateEnd} onChange={e => setNewEventDateEnd(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <select value={newEventCat} onChange={e => setNewEventCat(e.target.value as any)} className="border p-2 rounded text-sm w-full text-black">
-                      <option value="Exposición">Exposición</option>
-                      <option value="Zona dos viños">Zona dos viños</option>
-                      <option value="Cata">Cata</option>
-                      <option value="[·] de encontro">[·] de encontro</option>
-                      <option value="Concerto">Concerto</option>
-                      <option value="Arte escénica">Arte escénica</option>
-                      <option value="Humor">Humor</option>
-                      <option value="Palabra dita e escrita">Palabra dita e escrita</option>
+                      {/* Se o evento ten unha categoría que xa non está na lista, mantense visible para non perdela ao gardar */}
+                      {newEventCat && !eventCategoryNames.includes(newEventCat) && <option value={newEventCat}>{newEventCat}</option>}
+                      {eventCategoryNames.map((name) => <option key={name} value={name}>{name}</option>)}
                   </select>
                   <input type="text" placeholder="Localización (opcional)" value={newEventLocationName} onChange={e => setNewEventLocationName(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <div className="flex flex-col gap-1 w-full">
@@ -2355,6 +2367,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       : tab === 'customers' ? 'Clientes'
       : tab === 'menu' ? 'Xestión Carta'
       : tab === 'events' ? 'Xestión Eventos'
+      : tab === 'gallery' ? 'Galería'
       : 'Config';
 
   return (
@@ -2382,7 +2395,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
           </div>
         </div>
         <nav className="max-w-7xl mx-auto px-6 md:px-12 flex gap-6 overflow-x-auto no-scrollbar">
-          {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'config'].map(tab => (
+          {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'gallery', 'config'].map(tab => (
             <button key={tab} onClick={() => setActiveTab(tab as any)} className={`pb-3 pt-1 uppercase text-[11px] font-bold tracking-widest transition-colors whitespace-nowrap border-b-2 ${activeTab === tab ? 'border-[#8aa64a] text-white' : 'border-transparent text-white/40 hover:text-white/80'}`}>
               {tabLabel(tab)}
             </button>
@@ -2397,6 +2410,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
             {activeTab === 'customers' && renderCustomers()}
             {activeTab === 'menu' && renderMenuManagement()}
             {activeTab === 'events' && renderEventManagement()}
+            {activeTab === 'gallery' && auth && <GalleryAdmin auth={auth} />}
             {activeTab === 'config' && renderConfigManagement()}
         </div>
       </div>
