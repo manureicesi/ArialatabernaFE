@@ -1096,6 +1096,13 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const renderMenuManagement = () => (
       <div>
+          {auth && (
+            <div className="mb-8 space-y-4">
+              <MenuTagsAdmin auth={auth} group="food" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
+              <MenuTagsAdmin auth={auth} group="wine" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
+            </div>
+          )}
+
           <div className="flex gap-4 mb-6">
               <button onClick={() => { setMenuType('food'); resetMenuForm(); }} className={`px-4 py-2 rounded text-sm font-bold uppercase tracking-wider ${menuType === 'food' ? 'bg-[#4a5d23] text-white' : 'bg-white border text-gray-600'}`}>Cociña</button>
               <button onClick={() => { setMenuType('wine'); resetMenuForm(); }} className={`px-4 py-2 rounded text-sm font-bold uppercase tracking-wider ${menuType === 'wine' ? 'bg-[#4a5d23] text-white' : 'bg-white border text-gray-600'}`}>Adega</button>
@@ -1317,12 +1324,6 @@ const CMRSection: React.FC<CMRSectionProps> = ({
               </table>
           </div>
 
-          {auth && (
-            <div className="mt-10 space-y-4">
-              <MenuTagsAdmin auth={auth} group="food" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
-              <MenuTagsAdmin auth={auth} group="wine" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
-            </div>
-          )}
       </div>
   );
 
