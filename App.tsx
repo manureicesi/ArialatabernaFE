@@ -11,6 +11,7 @@ import UpcomingEventsSection from './components/UpcomingEventsSection';
 import MaintenancePage from './components/MaintenancePage';
 import { translateValue, useI18n } from './i18n/LanguageContext';
 import LanguageSwitcher from './components/LanguageSwitcher';
+import AddressLink from './components/AddressLink';
 import { Section, MenuItem, EventItem, Reservation, ProjectProposal } from './types';
 import { backendApi, BackendReservationOut } from './services/backendApi';
 
@@ -160,6 +161,9 @@ const App: React.FC = () => {
 
   const [isReservationsEnabled, setIsReservationsEnabled] = useState<boolean>(true);
   const [contactPhone, setContactPhone] = useState<string>('');
+  // null = o backend non ten a clave (versión antiga): úsase o texto por defecto.
+  const [contactAddress, setContactAddress] = useState<string | null>(null);
+  const [mapsUrl, setMapsUrl] = useState<string>('');
   const [contactMail, setContactMail] = useState<string>('');
   const [scheduleText, setScheduleText] = useState<string>('');
   const [homeHeroImageUrl, setHomeHeroImageUrl] = useState<string>('');
@@ -232,6 +236,12 @@ const App: React.FC = () => {
 
         const mail = items.find((it) => it.key === 'mail-contacto');
         if (mail) setContactMail(String(mail.value ?? '').trim());
+
+        const address = items.find((it) => it.key === 'direccion');
+        if (address) setContactAddress(String(address.value ?? '').trim());
+
+        const maps = items.find((it) => it.key === 'url-google-maps');
+        if (maps) setMapsUrl(String(maps.value ?? '').trim());
 
         const horario = items.find((it) => it.key === 'horario');
         if (horario) {
@@ -384,6 +394,8 @@ const App: React.FC = () => {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeSection]);
+
+  const addressText = contactAddress ?? t.reservations.address;
 
   // Motivos de non dispoñibilidade que envía o backend (código FULL ou texto en galego).
   const slotReasonText = (reason?: string | null): string => {
@@ -589,6 +601,8 @@ const App: React.FC = () => {
         message={siteStatus.message}
         contactPhone={contactPhone}
         contactMail={contactMail}
+        address={addressText}
+        mapsUrl={mapsUrl}
         onAdminAccess={() => navigateToSection(Section.CMR)}
       />
     );
@@ -928,7 +942,9 @@ const App: React.FC = () => {
                   <div className="space-y-4 text-gray-600">
                     <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> {t.reservations.phone} {contactPhone || '+34 XXX XX XX XX'}</p>
                     <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> {t.reservations.mail}: {contactMail || 'xxxxxxxxxx'}</p>
-                    <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> {t.reservations.address}</p>
+                    {(addressText || mapsUrl) && (
+                      <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> <AddressLink address={addressText} mapsUrl={mapsUrl} className="hover:text-black" /></p>
+                    )}
                   </div>
                </div>
               <div className="bg-white p-10 border border-gray-200 shadow-2xl relative overflow-hidden">
@@ -1023,8 +1039,9 @@ const App: React.FC = () => {
             <div className="md:col-span-2">
               <div className="text-white font-black text-2xl uppercase tracking-[0.15em] mb-6">A RIALA <span className="font-light text-[#8aa64a]">TABERNA</span></div>
               <p className="font-serif max-w-sm text-lg italic leading-relaxed text-white/60">{t.footer.tagline}</p>
-              {(contactPhone || (contactMail && contactMail.length > 1)) && (
+              {(contactPhone || (contactMail && contactMail.length > 1) || addressText || mapsUrl) && (
                 <div className="mt-8 space-y-2 text-sm">
+                  {(addressText || mapsUrl) && <div><AddressLink address={addressText} mapsUrl={mapsUrl} className="hover:text-white transition-colors" /></div>}
                   {contactPhone && <a href={`tel:${contactPhone.replace(/\s+/g, '')}`} className="block hover:text-white transition-colors">{contactPhone}</a>}
                   {contactMail && contactMail.length > 1 && <a href={`mailto:${contactMail}`} className="block hover:text-white transition-colors">{contactMail}</a>}
                 </div>

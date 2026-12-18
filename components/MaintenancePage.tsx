@@ -1,15 +1,18 @@
 import React from 'react';
 import { useI18n } from '../i18n/LanguageContext';
 import LanguageSwitcher from './LanguageSwitcher';
+import AddressLink from './AddressLink';
 
 interface MaintenancePageProps {
   message?: string | null;
   contactPhone?: string;
   contactMail?: string;
+  address?: string;
+  mapsUrl?: string;
   onAdminAccess: () => void;
 }
 
-const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone, contactMail, onAdminAccess }) => {
+const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone, contactMail, address, mapsUrl, onAdminAccess }) => {
   const { t } = useI18n();
   const mail = contactMail && contactMail.includes('@') && contactMail.length > 1 ? contactMail : '';
 
@@ -28,8 +31,11 @@ const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone
             {message?.trim() || t.maintenance.defaultMessage}
           </p>
 
-          {(contactPhone || mail) && (
+          {(contactPhone || mail || address || mapsUrl) && (
             <div className="mt-14 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-10 text-xs uppercase tracking-[0.3em] text-white/50">
+              {(address || mapsUrl) && (
+                <AddressLink address={address ?? ''} mapsUrl={mapsUrl} className="normal-case tracking-[0.15em] hover:text-white transition-colors" />
+              )}
               {contactPhone && (
                 <a href={`tel:${contactPhone.replace(/\s+/g, '')}`} className="hover:text-white transition-colors">
                   {contactPhone}

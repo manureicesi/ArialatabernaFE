@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Reservation, MenuItem, EventItem, ProjectProposal, EventCategory } from '../types';
 import { COLORS } from '../constants';
+import { safeExternalUrl } from './AddressLink';
 import { ApiError, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
 interface CMRSectionProps {
@@ -21,6 +22,20 @@ interface CMRSectionProps {
 const MAINTENANCE_KEY = 'modo-mantenimiento';
 const MAINTENANCE_MESSAGE_KEY = 'mensaje-mantenimiento';
 const RESERVATIONS_KEY = 'reserva-activa';
+// Axuda que se amosa no CMR baixo cada clave de configuración.
+const CONFIG_DESCRIPTIONS: Record<string, string> = {
+  'direccion': 'Enderezo en texto que se amosa na web (reservas, pé de páxina e páxina de mantemento).',
+  'url-google-maps': 'Ligazón de Google Maps do local. En Google Maps: Compartir → Copiar ligazón (https://maps.app.goo.gl/...). Baleira = enderezo sen ligazón.',
+  'telefono-contacto': 'Teléfono de contacto que se amosa na web.',
+  'mail-contacto': 'Correo electrónico de contacto que se amosa na web.',
+  'horario': 'Horario da portada. Separa as liñas con | (ex: Mar–Xov 19:00–00:00 | Ven–Sáb 13:00–02:00).',
+  'reserva-activa': 'true / false: activa ou desactiva o formulario de reservas.',
+  'modo-mantenimiento': 'true / false: pecha a web ao público (mellor co interruptor de arriba).',
+  'mensaje-mantenimiento': 'Mensaxe da páxina de mantemento.',
+  'url-img-hone': 'URL da imaxe de fondo da portada.',
+  'url-hone': 'URL pública da web (úsase nas ligazóns dos correos).',
+};
+
 const isTruthyConfig = (raw: string | undefined | null) =>
   ['true', '1', 'si', 'sí', 'yes', 'on'].includes(String(raw ?? '').trim().toLowerCase());
 
@@ -2203,14 +2218,29 @@ const CMRSection: React.FC<CMRSectionProps> = ({
           <tbody className="divide-y divide-gray-100">
             {adminConfigItems.map((it) => (
               <tr key={it.key} className="hover:bg-gray-50">
-                <td className="px-6 py-4 font-mono text-xs text-gray-700">{it.key}</td>
+                <td className="px-6 py-4 align-top">
+                  <div className="font-mono text-xs text-gray-700">{it.key}</div>
+                  {CONFIG_DESCRIPTIONS[it.key] && (
+                    <div className="mt-1 text-[11px] text-gray-400 max-w-xs leading-snug">{CONFIG_DESCRIPTIONS[it.key]}</div>
+                  )}
+                </td>
                 <td className="px-6 py-4">
                   <input
                     type="text"
                     value={adminConfigDraft[it.key] ?? ''}
                     onChange={(e) => setAdminConfigDraft((prev) => ({ ...prev, [it.key]: e.target.value }))}
                     className="w-full border border-gray-200 rounded p-2 text-sm text-black"
+                    placeholder={it.key === 'url-google-maps' ? 'https://maps.app.goo.gl/...' : undefined}
                   />
+                  {it.key === 'url-google-maps' && (adminConfigDraft[it.key] ?? '').trim() !== '' && (
+                    safeExternalUrl(adminConfigDraft[it.key]) ? (
+                      <a href={safeExternalUrl(adminConfigDraft[it.key]) as string} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:underline">
+                        Probar ligazón ↗
+                      </a>
+                    ) : (
+                      <div className="mt-1 text-[11px] text-red-600">A ligazón debe comezar por https://</div>
+                    )
+                  )}
                 </td>
                 <td className="px-6 py-4 text-right">
                   <button

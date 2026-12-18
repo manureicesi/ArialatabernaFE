@@ -39,6 +39,8 @@ const gl = {
     allRightsReserved: 'Todos os dereitos reservados.',
     other: 'Outros',
     all: 'Todos',
+    viewOnMap: 'Ver no mapa',
+    opensNewTab: 'ábrese nunha pestana nova',
   },
   nav: {
     home: 'Inicio',
@@ -330,6 +332,8 @@ const es: Messages = {
     allRightsReserved: 'Todos los derechos reservados.',
     other: 'Otros',
     all: 'Todos',
+    viewOnMap: 'Ver en el mapa',
+    opensNewTab: 'se abre en una pestaña nueva',
   },
   nav: {
     home: 'Inicio',
@@ -619,6 +623,8 @@ const en: Messages = {
     allRightsReserved: 'All rights reserved.',
     other: 'Others',
     all: 'All',
+    viewOnMap: 'View on map',
+    opensNewTab: 'opens in a new tab',
   },
   nav: {
     home: 'Home',
