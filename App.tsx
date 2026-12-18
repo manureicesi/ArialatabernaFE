@@ -8,6 +8,7 @@ import LegalSection from './components/LegalSection';
 import CookieBanner from './components/CookieBanner';
 import Logo from './components/Logo';
 import UpcomingEventsSection from './components/UpcomingEventsSection';
+import MaintenancePage from './components/MaintenancePage';
 import { Section, MenuItem, EventItem, Reservation, ProjectProposal } from './types';
 import { backendApi, BackendReservationOut } from './services/backendApi';
 
@@ -161,6 +162,39 @@ const App: React.FC = () => {
   const [homeHeroImageUrl, setHomeHeroImageUrl] = useState<string>('');
   const [isConfigResolved, setIsConfigResolved] = useState<boolean>(false);
 
+  // --- MODO MANTEMENTO ---
+  const [siteStatus, setSiteStatus] = useState<{ loading: boolean; maintenance: boolean; message: string | null; adminPreview: boolean }>({
+    loading: true,
+    maintenance: false,
+    message: null,
+    adminPreview: false,
+  });
+  const [dataVersion, setDataVersion] = useState(0);
+
+  const refreshSiteStatus = () => {
+    backendApi
+      .getStatus()
+      .then((st) => {
+        setSiteStatus({
+          loading: false,
+          maintenance: !!st?.maintenance,
+          message: st?.message ?? null,
+          adminPreview: !!st?.adminPreview,
+        });
+      })
+      .catch(() => {
+        // Se o backend non responde, non bloqueamos a web.
+        setSiteStatus((prev) => ({ ...prev, loading: false }));
+      })
+      .finally(() => setDataVersion((v) => v + 1));
+  };
+
+  useEffect(() => {
+    refreshSiteStatus();
+  }, []);
+
+  const canSeeSite = !siteStatus.loading && (!siteStatus.maintenance || siteStatus.adminPreview);
+
   // --- DATA STATE ---
   const [foodMenu, setFoodMenu] = useState<MenuItem[]>([]);
   const [wineMenu, setWineMenu] = useState<MenuItem[]>([]);
@@ -171,28 +205,8 @@ const App: React.FC = () => {
   const [proposals, setProposals] = useState<ProjectProposal[]>([]);
 
   useEffect(() => {
+    if (dataVersion === 0) return;
     let cancelled = false;
-
-    const flattenCategoryOrder = (nodes: Array<{ category: string; subcategory: string | null; orden: number; children: any[] }>): Array<string> => {
-      const acc: Array<{ label: string; orden: number }> = [];
-
-      const walk = (items: Array<{ category: string; subcategory: string | null; orden: number; children: any[] }>) => {
-        items.forEach((n) => {
-          const label = (n.subcategory ?? '').trim();
-          if (label) {
-            acc.push({ label, orden: Number(n.orden ?? 0) });
-          }
-          if (Array.isArray(n.children) && n.children.length > 0) {
-            walk(n.children as any);
-          }
-        });
-      };
-
-      walk(nodes);
-      return acc
-        .sort((a, b) => (a.orden - b.orden) || a.label.localeCompare(b.label))
-        .map((it) => it.label);
-    };
 
     backendApi
       .getConfig()
@@ -236,6 +250,36 @@ const App: React.FC = () => {
         if (cancelled) return;
         setIsConfigResolved(true);
       });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dataVersion]);
+
+  useEffect(() => {
+    if (!canSeeSite) return;
+    let cancelled = false;
+
+    const flattenCategoryOrder = (nodes: Array<{ category: string; subcategory: string | null; orden: number; children: any[] }>): Array<string> => {
+      const acc: Array<{ label: string; orden: number }> = [];
+
+      const walk = (items: Array<{ category: string; subcategory: string | null; orden: number; children: any[] }>) => {
+        items.forEach((n) => {
+          const label = (n.subcategory ?? '').trim();
+          if (label) {
+            acc.push({ label, orden: Number(n.orden ?? 0) });
+          }
+          if (Array.isArray(n.children) && n.children.length > 0) {
+            walk(n.children as any);
+          }
+        });
+      };
+
+      walk(nodes);
+      return acc
+        .sort((a, b) => (a.orden - b.orden) || a.label.localeCompare(b.label))
+        .map((it) => it.label);
+    };
 
     backendApi
       .getMenu()
@@ -332,7 +376,7 @@ const App: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canSeeSite, dataVersion]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -490,10 +534,45 @@ const App: React.FC = () => {
         wineMenu={wineMenu} setWineMenu={setWineMenu}
         events={events} setEvents={setEvents}
         proposals={proposals} setProposals={setProposals}
-        onExit={() => navigateToSection(Section.HOME)}
+        onExit={() => {
+          navigateToSection(Section.HOME);
+          refreshSiteStatus();
+        }}
+        onSessionChange={() => refreshSiteStatus()}
       />
     );
   }
+
+  if (siteStatus.loading) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center">
+        <div className="text-white/80 text-xl font-black tracking-[0.3em] animate-pulse">A RIALA</div>
+      </div>
+    );
+  }
+
+  if (siteStatus.maintenance && !siteStatus.adminPreview) {
+    return (
+      <MaintenancePage
+        message={siteStatus.message}
+        contactPhone={contactPhone}
+        contactMail={contactMail}
+        onAdminAccess={() => navigateToSection(Section.CMR)}
+      />
+    );
+  }
+
+  const maintenancePreviewBadge = siteStatus.maintenance && siteStatus.adminPreview ? (
+    <button
+      type="button"
+      onClick={() => navigateToSection(Section.CMR)}
+      className="fixed bottom-5 left-5 z-[130] flex items-center gap-3 rounded-full bg-black/90 backdrop-blur px-5 py-3 text-[10px] font-bold uppercase tracking-[0.2em] text-white shadow-2xl border border-amber-400/40 hover:border-amber-300 transition-colors"
+      title="Ir ao CMR para desactivar o modo mantemento"
+    >
+      <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+      Modo mantemento · só ti ves a web
+    </button>
+  ) : null;
 
   if (activeSection === Section.RESERVATIONS && reservationDetailId) {
     const canCancel = reservationDetail?.status === 'PENDING' || reservationDetail?.status === 'CONFIRMED';
@@ -513,7 +592,8 @@ const App: React.FC = () => {
               Volver a reservas
             </button>
 
-            <div className="mt-6 bg-white border border-gray-200 shadow-sm rounded-lg p-8">
+            <div className="relative mt-6 bg-white border border-gray-200 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.25)] p-8 md:p-10">
+              <div className="absolute top-0 left-0 w-full h-1 bg-[#4a5d23]"></div>
               <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">Reserva</div>
               <div className="mt-2 text-2xl font-black text-gray-900">{reservationDetailId}</div>
 
@@ -530,7 +610,15 @@ const App: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="border border-gray-200 rounded p-4">
                       <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Estado</div>
-                      <div className="mt-1 font-bold text-gray-900">{reservationDetail.status}</div>
+                      <div className="mt-2">
+                        <span className={`inline-block px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
+                          reservationDetail.status === 'CONFIRMED' ? 'bg-[#4a5d23]/10 text-[#4a5d23]'
+                            : reservationDetail.status === 'PENDING' ? 'bg-amber-100 text-amber-800'
+                            : 'bg-gray-100 text-gray-600'
+                        }`}>
+                          {{ PENDING: 'Pendente', CONFIRMED: 'Confirmada', CANCELLED: 'Cancelada', REJECTED: 'Rexeitada' }[reservationDetail.status] ?? reservationDetail.status}
+                        </span>
+                      </div>
                     </div>
                     <div className="border border-gray-200 rounded p-4">
                       <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Data / Hora</div>
@@ -544,7 +632,7 @@ const App: React.FC = () => {
                     </div>
                     <div className="border border-gray-200 rounded p-4">
                       <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Creada</div>
-                      <div className="mt-1 font-bold text-gray-900">{reservationDetail.createdAt}</div>
+                      <div className="mt-1 font-bold text-gray-900">{(() => { const d = new Date(reservationDetail.createdAt); return isNaN(d.getTime()) ? reservationDetail.createdAt : d.toLocaleString('gl-ES', { dateStyle: 'medium', timeStyle: 'short' }); })()}</div>
                     </div>
                   </div>
 
@@ -599,7 +687,7 @@ const App: React.FC = () => {
                         value={cancelReason}
                         onChange={(e) => setCancelReason(e.target.value)}
                         placeholder="Non podo ir"
-                        className="w-full bg-white border border-gray-200 p-4 text-black focus:border-[#4a5d23] outline-none transition-colors min-h-[120px] resize-y disabled:opacity-40"
+                        className="field min-h-[120px] resize-y"
                         disabled={!canCancel || isCancellingReservation}
                       />
                       <button
@@ -623,6 +711,7 @@ const App: React.FC = () => {
           </div>
         </main>
         <CookieBanner onNavigate={navigateToSection} />
+        {maintenancePreviewBadge}
       </div>
     );
   }
@@ -646,21 +735,22 @@ const App: React.FC = () => {
                 ) : (
                   <div className="w-full h-full bg-black"></div>
                 )}
-                <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/20 to-black"></div>
+                <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/30 to-black"></div>
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(0,0,0,0.65)_100%)]"></div>
               </div>
               <div className="relative z-10 text-center px-4 max-w-6xl mx-auto flex flex-col items-center">
                 <h2 className="text-sm md:text-base uppercase tracking-[0.6em] mb-8 text-white/70 font-light animate-in slide-in-from-top duration-1000">Gastronomía · Cultura · Viños</h2>
                 <div className="mb-14 w-full animate-in zoom-in duration-1000 delay-200">
                   <Logo className="drop-shadow-[0_10px_30px_rgba(0,0,0,0.8)] scale-110 md:scale-150" />
                 </div>
-                <p className="text-xl md:text-3xl font-light max-w-3xl mx-auto mb-14 text-gray-100 leading-relaxed italic animate-in fade-in duration-1000 delay-500">
-                  "Un espazo onde o tempo se detén entre viños e conversas."
+                <p className="font-serif text-2xl md:text-4xl max-w-3xl mx-auto mb-14 text-white/90 leading-snug italic animate-in fade-in duration-1000 delay-500">
+                  “Un espazo onde o tempo se detén entre viños e conversas.”
                 </p>
                 <div className="flex flex-col md:flex-row gap-8 justify-center animate-in slide-in-from-bottom duration-1000 delay-700">
                   {isReservationsEnabled && (
                     <button
                       onClick={() => navigateToSection(Section.RESERVATIONS)}
-                      className="group relative overflow-hidden border-2 border-white px-12 py-5 uppercase tracking-widest text-sm font-bold transition-all duration-300 hover:text-black"
+                      className="group relative overflow-hidden border-2 border-white text-white px-12 py-5 uppercase tracking-widest text-sm font-bold transition-all duration-300 hover:text-black"
                     >
                       <span className="relative z-10">Reservar Mesa</span>
                       <div className="absolute inset-0 bg-white translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
@@ -672,18 +762,23 @@ const App: React.FC = () => {
                 </div>
 
               </div>
+              <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-3 text-white/50">
+                <span className="text-[9px] uppercase tracking-[0.5em]">Descubrir</span>
+                <span className="scroll-cue relative block h-12 w-px overflow-hidden bg-white/15"></span>
+              </div>
             </section>
             
             <section className="py-32 px-6 bg-[#fbfbfb] text-black">
               <div className="max-w-4xl mx-auto text-center">
                 <div className="w-16 h-[2px] bg-[#4a5d23] mx-auto mb-12"></div>
                 <h2 className="text-4xl md:text-6xl font-black uppercase mb-10 tracking-tighter">A RIALA TABERNA</h2>
-                <p className="text-gray-600 max-w-2xl mx-auto italic text-xl leading-loose mb-12">
+                <p className="font-serif text-gray-700 max-w-2xl mx-auto italic text-2xl leading-relaxed mb-14">
                   No corazón da Estrada, recuperamos a esencia das tabernas de sempre cunha ollada contemporánea. Un punto de encontro cultural onde o produto galego e os viños de autor son os protagonistas.
                 </p>
 
                 {scheduleText ? (
-                  <div className="max-w-xl mx-auto mb-14 border border-gray-200 bg-white p-8">
+                  <div className="relative max-w-xl mx-auto mb-20 border border-gray-200 bg-white p-10 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.25)]">
+                    <div className="absolute -top-px left-1/2 -translate-x-1/2 h-[3px] w-20 bg-[#4a5d23]"></div>
                     <div className="text-[#4a5d23] font-bold tracking-[0.4em] text-xs uppercase mb-4">HORARIO</div>
                     <div className="text-gray-800 text-base md:text-lg whitespace-pre-line leading-relaxed font-semibold">
                       {scheduleText.replace(/\s*\|\s*/g, '\n')}
@@ -691,25 +786,25 @@ const App: React.FC = () => {
                   </div>
                 ) : null}
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-12 text-center">
-                  <div>
-                    <h3 className="text-[#4a5d23] font-bold uppercase tracking-widest text-xs mb-4">Cociña</h3>
-                    <p className="text-sm text-gray-600">Sabores auténticos e honestos con materia prima de proximidade.</p>
-                  </div>
-                  <div>
-                    <h3 className="text-[#4a5d23] font-bold uppercase tracking-widest text-xs mb-4">Adega</h3>
-                    <p className="text-sm text-gray-600">Unha viaxe polas D.O. galegas e seleccións exclusivas de viticultores.</p>
-                  </div>
-                  <div>
-                    <h3 className="text-[#4a5d23] font-bold uppercase tracking-widest text-xs mb-4">Cultura</h3>
-                    <p className="text-sm text-gray-600">Exposicións, música e encontros que dan vida ao noso espazo.</p>
-                  </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-gray-200 border border-gray-200 text-left">
+                  {[
+                    { n: '01', t: 'Cociña', d: 'Sabores auténticos e honestos con materia prima de proximidade.' },
+                    { n: '02', t: 'Adega', d: 'Unha viaxe polas D.O. galegas e seleccións exclusivas de viticultores.' },
+                    { n: '03', t: 'Cultura', d: 'Exposicións, música e encontros que dan vida ao noso espazo.' },
+                  ].map((p) => (
+                    <div key={p.n} className="group bg-[#fbfbfb] p-10 transition-colors duration-500 hover:bg-white">
+                      <div className="font-serif italic text-4xl text-[#4a5d23]/40 mb-6 transition-colors group-hover:text-[#4a5d23]">{p.n}</div>
+                      <h3 className="text-black font-black uppercase tracking-[0.3em] text-xs mb-4">{p.t}</h3>
+                      <p className="text-sm text-gray-600 leading-relaxed">{p.d}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
             </section>
 
-            <section className="py-24 px-6 bg-white text-black">
-              <div className="max-w-5xl mx-auto text-center">
+            <section className="grain py-28 px-6 bg-[#0d0f0a] text-white">
+              <div className="relative max-w-5xl mx-auto text-center">
+                <div className="font-serif text-7xl leading-none text-[#8aa64a]/60 mb-4">“</div>
                 <h2 className="text-3xl md:text-5xl font-black uppercase tracking-tight leading-tight">
                   A RIALA TABERNA NON É SÓ UN SITIO ONDE COMER OU BEBER: É UN LUGAR ONDE PASAR, QUEDAR... E VOLVER.
                 </h2>
@@ -751,7 +846,7 @@ const App: React.FC = () => {
                 {filteredEvents.map(event => (
                   <div 
                     key={event.id} 
-                    className="group bg-white border border-gray-200 overflow-hidden cursor-pointer transition-all duration-500 hover:border-[#4a5d23]/50" 
+                    className="group bg-white border border-gray-200 overflow-hidden cursor-pointer transition-all duration-500 hover:border-[#4a5d23]/50 hover:-translate-y-1 hover:shadow-[0_30px_60px_-30px_rgba(0,0,0,0.35)]" 
                     onClick={() => setSelectedEvent(event)}
                   >
                     <div className="aspect-[4/3] overflow-hidden">
@@ -759,7 +854,7 @@ const App: React.FC = () => {
                     </div>
                     <div className="p-8">
                       <div className="flex justify-between items-center mb-6">
-                        <span className="text-[10px] bg-white text-black px-2 py-1 uppercase font-black">{event.category}</span>
+                        <span className="text-[10px] bg-[#4a5d23]/10 text-[#4a5d23] px-2.5 py-1 uppercase font-black tracking-widest">{event.category}</span>
                         <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-widest">{event.date}</span>
                       </div>
                       <h3 className="text-2xl font-bold uppercase tracking-tight mb-4 group-hover:text-[#4a5d23] transition-colors">{event.title}</h3>
@@ -772,6 +867,11 @@ const App: React.FC = () => {
                   </div>
                 ))}
               </div>
+              {filteredEvents.length === 0 && (
+                <div className="border border-dashed border-gray-300 py-24 text-center">
+                  <p className="font-serif italic text-2xl text-gray-500">Non hai eventos nesta categoría polo de agora.</p>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -814,11 +914,11 @@ const App: React.FC = () => {
                   <form className="space-y-6" onSubmit={handleReservationSubmit}>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
-                          <label className="text-[10px] uppercase font-bold tracking-widest text-gray-500">Data</label>
-                          <input type="date" required value={formDate} onChange={e => setFormDate(e.target.value)} className="w-full bg-white border border-gray-200 p-4 text-black disabled:opacity-30 focus:border-[#4a5d23] outline-none transition-colors" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                          <label className="field-label">Data</label>
+                          <input type="date" required value={formDate} onChange={e => setFormDate(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-[10px] uppercase font-bold tracking-widest text-gray-500">Hora</label>
+                          <label className="field-label">Hora</label>
                           <select required value={formTime} onChange={(e) => {
                             const val = e.target.value;
                             setFormTime(val);
@@ -826,7 +926,7 @@ const App: React.FC = () => {
                             if (slot && !slot.available) {
                               window.alert(slot.reason || 'Esta hora non está dispoñible.');
                             }
-                          }} className="w-full bg-white border border-gray-200 p-4 text-black disabled:opacity-30 focus:border-[#4a5d23] outline-none transition-colors" disabled={!isReservationsEnabled || isSubmittingReservation || !formDate || isLoadingAvailability || availabilitySlots.length === 0}>
+                          }} className="field" disabled={!isReservationsEnabled || isSubmittingReservation || !formDate || isLoadingAvailability || availabilitySlots.length === 0}>
                               <option value="">{formDate ? (isLoadingAvailability ? 'Cargando...' : (availabilitySlots.length > 0 ? 'Escoller' : 'Non dispoñible')) : '—'}</option>
                               {availabilitySlots.map(s => <option key={s.time} value={s.time}>{s.time}</option>)}
                           </select>
@@ -841,18 +941,18 @@ const App: React.FC = () => {
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
-                          <label className="text-[10px] uppercase font-bold tracking-widest text-gray-500">Comensais</label>
-                          <input type="number" min="1" max="6" required value={formGuests} onChange={e => setFormGuests(parseInt(e.target.value))} className="w-full bg-white border border-gray-200 p-4 text-black disabled:opacity-30 focus:border-[#4a5d23] outline-none transition-colors" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                          <label className="field-label">Comensais</label>
+                          <input type="number" min="1" max="6" required value={formGuests} onChange={e => setFormGuests(parseInt(e.target.value))} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-[10px] uppercase font-bold tracking-widest text-gray-500">Nome</label>
-                          <input type="text" placeholder="O teu nome" required value={formName} onChange={e => setFormName(e.target.value)} className="w-full bg-white border border-gray-200 p-4 text-black disabled:opacity-30 focus:border-[#4a5d23] outline-none transition-colors" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                          <label className="field-label">Nome</label>
+                          <input type="text" placeholder="O teu nome" required value={formName} onChange={e => setFormName(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
                         </div>
                       </div>
-                      <input type="email" placeholder="Correo electrónico" required value={formEmail} onChange={e => setFormEmail(e.target.value)} className="w-full bg-white border border-gray-200 p-4 text-black disabled:opacity-30 focus:border-[#4a5d23] outline-none transition-colors" disabled={!isReservationsEnabled || isSubmittingReservation} />
-                      <input type="tel" placeholder="Teléfono" value={formPhone} onChange={e => setFormPhone(e.target.value)} className="w-full bg-white border border-gray-200 p-4 text-black disabled:opacity-30 focus:border-[#4a5d23] outline-none transition-colors" disabled={!isReservationsEnabled || isSubmittingReservation} />
-                      <textarea placeholder="Comentarios" value={formObservations} onChange={e => setFormObservations(e.target.value)} className="w-full bg-white border border-gray-200 p-4 text-black disabled:opacity-30 focus:border-[#4a5d23] outline-none transition-colors min-h-[120px] resize-y" disabled={!isReservationsEnabled || isSubmittingReservation} />
-                      <button type="submit" className="w-full bg-[#4a5d23] py-5 uppercase font-black tracking-widest hover:bg-[#5b722d] transition-all shadow-xl disabled:opacity-30 disabled:hover:bg-[#4a5d23]" disabled={!isReservationsEnabled || isSubmittingReservation}>
+                      <input type="email" placeholder="Correo electrónico" required value={formEmail} onChange={e => setFormEmail(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                      <input type="tel" placeholder="Teléfono" value={formPhone} onChange={e => setFormPhone(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                      <textarea placeholder="Comentarios" value={formObservations} onChange={e => setFormObservations(e.target.value)} className="field min-h-[120px] resize-y" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                      <button type="submit" className="w-full bg-[#4a5d23] text-white py-5 uppercase font-black tracking-widest hover:bg-[#5b722d] transition-all shadow-xl disabled:opacity-30 disabled:hover:bg-[#4a5d23]" disabled={!isReservationsEnabled || isSubmittingReservation}>
                         {isSubmittingReservation ? 'Enviando...' : 'Solicitar Confirmación'}
                       </button>
                       {isSubmittingReservation && (
@@ -866,7 +966,7 @@ const App: React.FC = () => {
                         </div>
                       )}
                   </form>
-                  {formSuccess && <p className="mt-6 text-green-500 text-center font-bold animate-in fade-in slide-in-from-top-2">Recibimos a túa solicitude. Confirmaremos por email! (Revisa o spam se non che chega)</p>}
+                  {formSuccess && <p className="mt-6 border border-[#4a5d23]/30 bg-[#4a5d23]/5 text-[#4a5d23] p-4 text-center font-bold animate-in fade-in slide-in-from-top-2">Recibimos a túa solicitude. Confirmaremos por email! (Revisa o spam se non che chega)</p>}
                </div>
              </div>
           </div>
@@ -885,45 +985,54 @@ const App: React.FC = () => {
         {(activeSection === Section.LEGAL || activeSection === Section.PRIVACY || activeSection === Section.COOKIES) && <div className="pt-32 min-h-screen bg-[#fbfbfb] text-black"><LegalSection activeTab={activeSection} /></div>}
       </main>
 
-      <footer className="bg-white text-gray-600 py-24 px-6 border-t border-gray-200">
-        <div className="max-w-7xl mx-auto">
+      <footer className="grain bg-[#0d0f0a] text-white/50 pt-24 pb-12 px-6">
+        <div className="relative max-w-7xl mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-16 mb-20">
             <div className="md:col-span-2">
-              <div className="text-black font-black text-2xl uppercase tracking-tighter mb-8">A RIALA <span className="font-light text-gray-500">TABERNA</span></div>
-              <p className="max-w-xs text-sm italic leading-relaxed">Zona dos Viños. Un espazo de encontro cultural e gastronómico no corazón da Estrada.</p>
+              <div className="text-white font-black text-2xl uppercase tracking-[0.15em] mb-6">A RIALA <span className="font-light text-[#8aa64a]">TABERNA</span></div>
+              <p className="font-serif max-w-sm text-lg italic leading-relaxed text-white/60">Zona dos Viños. Un espazo de encontro cultural e gastronómico no corazón da Estrada.</p>
+              {(contactPhone || (contactMail && contactMail.length > 1)) && (
+                <div className="mt-8 space-y-2 text-sm">
+                  {contactPhone && <a href={`tel:${contactPhone.replace(/\s+/g, '')}`} className="block hover:text-white transition-colors">{contactPhone}</a>}
+                  {contactMail && contactMail.length > 1 && <a href={`mailto:${contactMail}`} className="block hover:text-white transition-colors">{contactMail}</a>}
+                </div>
+              )}
             </div>
-            <div className="space-y-4">
-              <h4 className="text-black text-xs font-bold uppercase tracking-widest mb-6">Navegación</h4>
-              <button onClick={() => navigateToSection(Section.MENU)} className="block hover:text-black transition-colors">A Carta</button>
-              <button onClick={() => navigateToSection(Section.EVENTS)} className="block hover:text-black transition-colors">Axenda</button>
-              <button onClick={() => navigateToSection(Section.RESERVATIONS)} className="block hover:text-black transition-colors">Reservas</button>
+            <div className="space-y-4 text-sm">
+              <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">Navegación</h4>
+              <button onClick={() => navigateToSection(Section.MENU)} className="block hover:text-white transition-colors">A Carta</button>
+              <button onClick={() => navigateToSection(Section.EVENTS)} className="block hover:text-white transition-colors">Axenda</button>
+              <button onClick={() => navigateToSection(Section.RESERVATIONS)} className="block hover:text-white transition-colors">Reservas</button>
+              <button onClick={() => navigateToSection(Section.PROJECTS)} className="block hover:text-white transition-colors">Proxectos</button>
             </div>
-            <div className="space-y-4">
-              <h4 className="text-black text-xs font-bold uppercase tracking-widest mb-6">Legal</h4>
-              <button onClick={() => navigateToSection(Section.LEGAL)} className="block hover:text-black transition-colors">Aviso Legal</button>
-              <button onClick={() => navigateToSection(Section.PRIVACY)} className="block hover:text-black transition-colors">Privacidade</button>
-              <button onClick={() => navigateToSection(Section.COOKIES)} className="block hover:text-black transition-colors">Cookies</button>
+            <div className="space-y-4 text-sm">
+              <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">Legal</h4>
+              <button onClick={() => navigateToSection(Section.LEGAL)} className="block hover:text-white transition-colors">Aviso Legal</button>
+              <button onClick={() => navigateToSection(Section.PRIVACY)} className="block hover:text-white transition-colors">Privacidade</button>
+              <button onClick={() => navigateToSection(Section.COOKIES)} className="block hover:text-white transition-colors">Cookies</button>
             </div>
           </div>
-          <div className="pt-12 border-t border-gray-200 text-[10px] font-bold uppercase tracking-widest">
-            <div className="flex flex-col md:flex-row items-center gap-8">
-              <div className="w-full md:w-auto md:flex-1 flex justify-start">
-                <button onClick={() => navigateToSection(Section.CMR)} className="border border-gray-200 px-4 py-2 hover:border-black hover:text-black transition-all">Acceso Admin</button>
+          <div className="pt-10 border-t border-white/10 text-[10px] font-bold uppercase tracking-[0.2em]">
+            <div className="flex flex-col md:flex-row items-center gap-6">
+              <div className="w-full md:w-auto md:flex-1 flex justify-center md:justify-start">
+                <button onClick={() => navigateToSection(Section.CMR)} className="border border-white/10 px-4 py-2 hover:border-white/40 hover:text-white transition-all">Acceso Admin</button>
               </div>
-              <p className="w-full md:w-auto md:flex-1 text-center md:text-center">&copy; {new Date().getFullYear()} A Riala Taberna. Todos os dereitos reservados.</p>
-              <div className="w-full md:w-auto md:flex-1 flex justify-end">
-                <a href="https://instagram.com/arialataberna" target="_blank" rel="noopener noreferrer" className="hover:text-black transition-colors">Instagram</a>
+              <p className="w-full md:w-auto md:flex-1 text-center">&copy; {new Date().getFullYear()} A Riala Taberna. Todos os dereitos reservados.</p>
+              <div className="w-full md:w-auto md:flex-1 flex justify-center md:justify-end">
+                <a href="https://instagram.com/arialataberna" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Instagram ↗</a>
               </div>
             </div>
           </div>
         </div>
       </footer>
       <CookieBanner onNavigate={navigateToSection} />
+      {maintenancePreviewBadge}
 
       {selectedEvent && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/70 backdrop-blur-md" onClick={() => setSelectedEvent(null)}></div>
-            <div className="relative bg-white border border-gray-200 max-w-5xl w-full flex flex-col md:flex-row overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
+            <div className="relative bg-white border border-gray-200 max-w-5xl w-full max-h-[90vh] overflow-y-auto flex flex-col md:flex-row shadow-2xl animate-in zoom-in-95 duration-300">
+                <button type="button" onClick={() => setSelectedEvent(null)} aria-label="Pechar" className="absolute top-4 right-4 z-10 h-10 w-10 flex items-center justify-center bg-white/90 text-black text-xl hover:bg-black hover:text-white transition-colors">×</button>
                 <div className="md:w-1/2 aspect-square md:aspect-auto"><img src={selectedEvent.image} alt="" className="w-full h-full object-cover grayscale" /></div>
                 <div className="md:w-1/2 p-12 flex flex-col justify-center">
                     <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.4em] mb-4 block">{selectedEvent.category}</span>
@@ -942,7 +1051,7 @@ const App: React.FC = () => {
                         {selectedEvent.time}
                       </div>
                     </div>
-                    <p className="text-gray-600 mb-12 italic text-lg leading-relaxed">{selectedEvent.description}</p>
+                    <p className="font-serif text-gray-700 mb-12 italic text-xl leading-relaxed whitespace-pre-line">{selectedEvent.description}</p>
                     <button onClick={() => setSelectedEvent(null)} className="w-full bg-[#4a5d23] text-white py-5 uppercase font-black tracking-widest hover:bg-[#5b722d] transition-all shadow-xl">Pechar Detalle</button>
                 </div>
             </div>

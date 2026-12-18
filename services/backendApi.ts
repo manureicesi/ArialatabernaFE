@@ -5,24 +5,54 @@ export type BasicAuth = {
   password: string;
 };
 
-const toBasicAuthHeader = (auth: BasicAuth): string => {
+/**
+ * Credenciais "baleiras": a sesión vai na cookie HttpOnly que fixa o backend
+ * tras o login, polo que non se envía cabeceira Authorization.
+ */
+export const SESSION_AUTH: BasicAuth = { username: '', password: '' };
+
+const toBasicAuthHeader = (auth: BasicAuth): string | null => {
+  if (!auth.username && !auth.password) return null;
   const token = btoa(`${auth.username}:${auth.password}`);
   return `Basic ${token}`;
 };
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export const isMaintenanceError = (err: unknown): boolean =>
+  err instanceof ApiError && err.status === 503 && err.code === 'MAINTENANCE';
+
 const request = async <T>(path: string, method: HttpMethod, body?: unknown, auth?: BasicAuth): Promise<T> => {
+  const authHeader = auth ? toBasicAuthHeader(auth) : null;
   const res = await fetch(path, {
     method,
+    credentials: 'same-origin',
     headers: {
+      'X-Requested-With': 'XMLHttpRequest',
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(auth ? { Authorization: toBasicAuthHeader(auth) } : {}),
+      ...(authHeader ? { Authorization: authHeader } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(text || `HTTP ${res.status}`);
+    let code: string | undefined;
+    try {
+      code = JSON.parse(text)?.error?.code;
+    } catch {
+      code = undefined;
+    }
+    throw new ApiError(text || `HTTP ${res.status}`, res.status, code);
   }
 
   if (res.status === 204) {
@@ -231,7 +261,24 @@ const extractAdminConfigList = (
   return Array.isArray(res.items) ? res.items : [];
 };
 
+export type BackendSiteStatus = {
+  maintenance: boolean;
+  message?: string | null;
+  adminPreview: boolean;
+};
+
+export type BackendSession = {
+  authenticated: boolean;
+  username?: string | null;
+};
+
 export const backendApi = {
+  getStatus: () => request<BackendSiteStatus>('/api/v1/status', 'GET'),
+  session: {
+    login: (auth: BasicAuth) => request<BackendSession>('/api/v1/auth/session', 'POST', undefined, auth),
+    check: () => request<BackendSession>('/api/v1/auth/session', 'GET'),
+    logout: () => request<BackendSession>('/api/v1/auth/session', 'DELETE'),
+  },
   getMenu: () => request<BackendMenuResponse>('/api/v1/menu', 'GET'),
   getMenuCategories: (category: BackendMenuCategoriesQueryCategory) =>
     request<Array<BackendMenuCategoryNode>>(

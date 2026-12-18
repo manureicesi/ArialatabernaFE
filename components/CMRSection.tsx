@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Reservation, MenuItem, EventItem, ProjectProposal, EventCategory } from '../types';
 import { COLORS } from '../constants';
-import { backendApi, BasicAuth, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
+import { backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
 interface CMRSectionProps {
   reservations: Reservation[];
@@ -15,7 +15,14 @@ interface CMRSectionProps {
   proposals: ProjectProposal[];
   setProposals: React.Dispatch<React.SetStateAction<ProjectProposal[]>>;
   onExit: () => void;
+  onSessionChange?: (authenticated: boolean) => void;
 }
+
+const MAINTENANCE_KEY = 'modo-mantenimiento';
+const MAINTENANCE_MESSAGE_KEY = 'mensaje-mantenimiento';
+const RESERVATIONS_KEY = 'reserva-activa';
+const isTruthyConfig = (raw: string | undefined | null) =>
+  ['true', '1', 'si', 'sí', 'yes', 'on'].includes(String(raw ?? '').trim().toLowerCase());
 
 const CMRSection: React.FC<CMRSectionProps> = ({ 
     reservations, 
@@ -24,9 +31,16 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     wineMenu, setWineMenu,
     events, setEvents,
     proposals, setProposals,
-    onExit 
+    onExit,
+    onSessionChange,
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [siteMaintenance, setSiteMaintenance] = useState<boolean | null>(null);
+  const [maintenanceMessageDraft, setMaintenanceMessageDraft] = useState('');
+  const [isTogglingFlag, setIsTogglingFlag] = useState<string | null>(null);
+  const [flagError, setFlagError] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -486,19 +500,101 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     return undefined;
   };
 
+  // Restaurar a sesión (cookie HttpOnly) ao volver ao CMR desde a web.
+  useEffect(() => {
+    let cancelled = false;
+    backendApi.session
+      .check()
+      .then((res) => {
+        if (cancelled || !res?.authenticated) return;
+        setAuth(SESSION_AUTH);
+        setIsAuthenticated(true);
+        refreshAdminReservations(SESSION_AUTH);
+      })
+      .catch(() => {
+        // sen sesión: amosar o formulario
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingSession(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Estado do modo mantemento para a cabeceira do panel.
+  useEffect(() => {
+    if (!auth) return;
+    backendApi.admin
+      .listConfig(auth)
+      .then((items) => {
+        const list = Array.isArray(items) ? items : [];
+        setSiteMaintenance(isTruthyConfig(list.find((it) => it.key === MAINTENANCE_KEY)?.value));
+        setMaintenanceMessageDraft(list.find((it) => it.key === MAINTENANCE_MESSAGE_KEY)?.value ?? '');
+      })
+      .catch(() => setSiteMaintenance(null));
+  }, [auth]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoggingIn) return;
     const nextAuth: BasicAuth = { username, password };
     try {
-      await backendApi.admin.listConfig(nextAuth);
+      setIsLoggingIn(true);
+      // Valida as credenciais e fixa a cookie de sesión (permite ver a web en mantemento).
+      await backendApi.session.login(nextAuth);
       setAuth(nextAuth);
       setIsAuthenticated(true);
       setError('');
+      setPassword('');
       refreshAdminReservations(nextAuth);
+      onSessionChange?.(true);
     } catch {
       setAuth(null);
       setIsAuthenticated(false);
       setError('Credenciais incorrectas');
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await backendApi.session.logout();
+    } catch {
+      // ignorar
+    }
+    setAuth(null);
+    setIsAuthenticated(false);
+    setUsername('');
+    setPassword('');
+    onSessionChange?.(false);
+  };
+
+  const saveConfigValue = async (key: string, value: string) => {
+    if (!auth) return;
+    await backendApi.admin.setConfig(auth, key, value);
+    const items = await backendApi.admin.listConfig(auth);
+    const next = Array.isArray(items) ? items : [];
+    setAdminConfigItems(next);
+    setAdminConfigDraft(next.reduce((acc, x) => ({ ...acc, [x.key]: x.value }), {} as Record<string, string>));
+    setSiteMaintenance(isTruthyConfig(next.find((it) => it.key === MAINTENANCE_KEY)?.value));
+  };
+
+  const toggleFlag = async (key: string, nextValue: boolean) => {
+    if (isTogglingFlag) return;
+    setFlagError('');
+    setIsTogglingFlag(key);
+    try {
+      if (key === MAINTENANCE_KEY) {
+        await saveConfigValue(MAINTENANCE_MESSAGE_KEY, maintenanceMessageDraft.trim());
+      }
+      await saveConfigValue(key, nextValue ? 'true' : 'false');
+      onSessionChange?.(true);
+    } catch {
+      setFlagError('Non se puido gardar o cambio. Téntao de novo.');
+    } finally {
+      setIsTogglingFlag(null);
     }
   };
 
@@ -1952,7 +2048,105 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     </div>
   );
 
+  const renderSiteControls = () => {
+    const maintenanceOn = siteMaintenance ?? isTruthyConfig(adminConfigItems.find((it) => it.key === MAINTENANCE_KEY)?.value);
+    const reservationsOn = isTruthyConfig(adminConfigItems.find((it) => it.key === RESERVATIONS_KEY)?.value);
+    const Toggle = ({ on, busy, onClick, label }: { on: boolean; busy: boolean; onClick: () => void; label: string }) => (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        disabled={busy}
+        onClick={onClick}
+        className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors duration-300 disabled:opacity-50 ${on ? 'bg-[#4a5d23]' : 'bg-gray-300'}`}
+      >
+        <span className={`inline-block h-6 w-6 rounded-full bg-white shadow transition-transform duration-300 ${on ? 'translate-x-7' : 'translate-x-1'}`} />
+      </button>
+    );
+
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div className={`lg:col-span-2 rounded-xl border p-6 transition-colors ${maintenanceOn ? 'bg-amber-50 border-amber-300' : 'bg-white border-gray-200'}`}>
+          <div className="flex items-start justify-between gap-6">
+            <div>
+              <div className="text-xs uppercase tracking-widest font-bold text-gray-400">Modo mantemento</div>
+              <div className="mt-1 text-lg font-bold text-gray-900">
+                {maintenanceOn ? 'A web está pechada ao público' : 'A web está aberta ao público'}
+              </div>
+              <p className="mt-2 text-sm text-gray-600 max-w-xl">
+                Cando está activo, os visitantes ven unha páxina de mantemento e a API pública non responde.
+                Ti, coa sesión iniciada, podes seguir navegando a web con normalidade.
+              </p>
+            </div>
+            <Toggle
+              on={maintenanceOn}
+              busy={isTogglingFlag !== null}
+              label="Activar modo mantemento"
+              onClick={() => {
+                if (!maintenanceOn && !window.confirm('Activar o modo mantemento? A web deixará de estar dispoñible para o público.')) return;
+                toggleFlag(MAINTENANCE_KEY, !maintenanceOn);
+              }}
+            />
+          </div>
+          <div className="mt-5">
+            <label className="block text-[10px] uppercase tracking-widest font-bold text-gray-500 mb-2">Mensaxe para os visitantes (opcional)</label>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={maintenanceMessageDraft}
+                onChange={(e) => setMaintenanceMessageDraft(e.target.value)}
+                placeholder="Estamos a poñer a punto a taberna. Volvemos moi pronto."
+                className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm text-black bg-white focus:outline-none focus:ring-2 focus:ring-[#4a5d23]/40"
+              />
+              <button
+                type="button"
+                disabled={isTogglingFlag !== null}
+                onClick={async () => {
+                  setFlagError('');
+                  setIsTogglingFlag(MAINTENANCE_MESSAGE_KEY);
+                  try {
+                    await saveConfigValue(MAINTENANCE_MESSAGE_KEY, maintenanceMessageDraft.trim());
+                  } catch {
+                    setFlagError('Non se puido gardar a mensaxe.');
+                  } finally {
+                    setIsTogglingFlag(null);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest border border-gray-300 text-gray-700 hover:border-black hover:text-black disabled:opacity-40"
+              >
+                Gardar mensaxe
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-gray-200 bg-white p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-xs uppercase tracking-widest font-bold text-gray-400">Reservas online</div>
+              <div className="mt-1 text-lg font-bold text-gray-900">{reservationsOn ? 'Activas' : 'Desactivadas'}</div>
+            </div>
+            <Toggle
+              on={reservationsOn}
+              busy={isTogglingFlag !== null}
+              label="Activar reservas online"
+              onClick={() => toggleFlag(RESERVATIONS_KEY, !reservationsOn)}
+            />
+          </div>
+          <p className="text-sm text-gray-600">Mostra ou oculta o formulario de reservas na web.</p>
+        </div>
+
+        {flagError && (
+          <div className="lg:col-span-3 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{flagError}</div>
+        )}
+      </div>
+    );
+  };
+
   const renderConfigManagement = () => (
+    <>
+    {renderSiteControls()}
     <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
       <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
         <div>
@@ -2012,11 +2206,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                       const nextValue = adminConfigDraft[it.key] ?? '';
                       try {
                         setSavingConfigKey(it.key);
-                        await backendApi.admin.setConfig(auth, it.key, nextValue);
-                        const items = await backendApi.admin.listConfig(auth);
-                        const next = Array.isArray(items) ? items : [];
-                        setAdminConfigItems(next);
-                        setAdminConfigDraft(next.reduce((acc, x) => ({ ...acc, [x.key]: x.value }), {} as Record<string, string>));
+                        await saveConfigValue(it.key, nextValue);
+                        if (it.key === MAINTENANCE_KEY || it.key === RESERVATIONS_KEY) onSessionChange?.(true);
                       } catch {
                         // ignore
                       } finally {
@@ -2051,57 +2242,111 @@ const CMRSection: React.FC<CMRSectionProps> = ({
         </table>
       </div>
     </div>
+    </>
   );
+
+  if (isCheckingSession) {
+    return (
+      <div className="min-h-screen bg-[#0d0f0a] flex items-center justify-center">
+        <div className="h-10 w-10 rounded-full border-2 border-white/10 border-t-[#8aa64a] animate-spin" aria-label="Cargando" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
-        <div className="bg-white p-8 rounded-lg shadow-xl w-full max-md border border-gray-200">
-          <h2 className="text-2xl font-bold mb-6 text-center uppercase tracking-tighter text-black">Acceso CMR</h2>
-          <form onSubmit={handleLogin} className="space-y-4">
+      <div className="min-h-screen bg-[#0d0f0a] grain flex items-center justify-center p-6 relative overflow-hidden">
+        <div className="absolute -top-40 -right-40 w-[520px] h-[520px] rounded-full bg-[#4a5d23]/25 blur-3xl" />
+        <div className="absolute -bottom-40 -left-40 w-[420px] h-[420px] rounded-full bg-[#4a5d23]/10 blur-3xl" />
+        <div className="relative w-full max-w-md animate-in fade-in zoom-in-95">
+          <div className="text-center mb-10">
+            <div className="text-white text-3xl font-black tracking-[0.2em]">A RIALA</div>
+            <div className="text-[#8aa64a] text-xs tracking-[0.6em] mt-2">TABERNA · CMR</div>
+          </div>
+          <form onSubmit={handleLogin} className="bg-white/[0.04] backdrop-blur-xl border border-white/10 rounded-2xl p-8 space-y-5 shadow-2xl">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-widest text-gray-500 mb-1">Usuario</label>
+              <label htmlFor="cmr-user" className="block text-[10px] font-bold uppercase tracking-[0.25em] text-white/50 mb-2">Usuario</label>
               <input
+                id="cmr-user"
                 type="text"
+                autoComplete="username"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
-                className="w-full border p-3 rounded focus:outline-none focus:ring-2 focus:ring-[#4a5d23] text-black"
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-white/25 focus:outline-none focus:border-[#8aa64a] transition-colors"
                 placeholder="admin"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold uppercase tracking-widest text-gray-500 mb-1">Contrasinal</label>
-              <input 
-                type="password" 
-                value={password} 
+              <label htmlFor="cmr-pass" className="block text-[10px] font-bold uppercase tracking-[0.25em] text-white/50 mb-2">Contrasinal</label>
+              <input
+                id="cmr-pass"
+                type="password"
+                autoComplete="current-password"
+                value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="w-full border p-3 rounded focus:outline-none focus:ring-2 focus:ring-[#4a5d23] text-black" 
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-white/25 focus:outline-none focus:border-[#8aa64a] transition-colors"
                 placeholder="••••••••"
               />
             </div>
-            {error && <p className="text-red-500 text-xs font-bold">{error}</p>}
-            <button type="submit" className="w-full bg-black text-white py-3 font-bold uppercase tracking-widest hover:bg-[#4a5d23] transition-colors">Entrar</button>
-            <button type="button" onClick={onExit} className="w-full text-gray-400 text-xs uppercase font-bold mt-4 hover:text-black">Volver á web</button>
+            {error && <p className="text-red-400 text-xs font-bold tracking-wide">{error}</p>}
+            <button
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full bg-[#4a5d23] text-white py-3.5 rounded-lg font-bold uppercase tracking-[0.25em] text-sm hover:bg-[#5b722d] transition-colors disabled:opacity-50"
+            >
+              {isLoggingIn ? 'Entrando…' : 'Entrar'}
+            </button>
+            <button type="button" onClick={onExit} className="w-full text-white/40 text-[10px] uppercase font-bold tracking-[0.25em] pt-2 hover:text-white transition-colors">
+              ← Volver á web
+            </button>
           </form>
         </div>
       </div>
     );
   }
 
+  const tabLabel = (tab: string) =>
+    tab === 'dashboard' ? 'Panel Principal'
+      : tab === 'reservations' ? 'Reservas'
+      : tab === 'proposals' ? `Propostas (${projectContactsNewCount || newProposalsCount})`
+      : tab === 'customers' ? 'Clientes'
+      : tab === 'menu' ? 'Xestión Carta'
+      : tab === 'events' ? 'Xestión Eventos'
+      : 'Config';
+
   return (
-    <div className="min-h-screen bg-gray-100 text-gray-800 p-6 md:p-12 font-sans">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <div><h1 className="text-3xl font-bold tracking-tight text-gray-900">CMR <span style={{color: COLORS.mossGreen}}>Taberna</span></h1><p className="text-gray-500">Panel de Xestión e Relación con Clientes</p></div>
-          <button onClick={onExit} className="text-sm bg-black text-white px-4 py-2 hover:bg-gray-800 transition-colors uppercase tracking-widest">Saír á Web</button>
+    <div className="min-h-screen bg-[#f4f4f1] text-gray-800 font-sans">
+      <header className="bg-[#0d0f0a] text-white">
+        <div className="max-w-7xl mx-auto px-6 md:px-12 py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-black tracking-[0.15em]">A RIALA <span className="font-light text-[#8aa64a]">CMR</span></h1>
+            <p className="text-white/40 text-xs tracking-widest uppercase mt-1">Panel de xestión e relación con clientes</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {siteMaintenance !== null && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('config')}
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-[10px] font-bold uppercase tracking-widest border transition-colors ${siteMaintenance ? 'border-amber-400/60 text-amber-300 hover:bg-amber-400/10' : 'border-white/15 text-white/60 hover:text-white'}`}
+                title="Xestionar modo mantemento"
+              >
+                <span className={`h-2 w-2 rounded-full ${siteMaintenance ? 'bg-amber-400 animate-pulse' : 'bg-[#8aa64a]'}`} />
+                {siteMaintenance ? 'Web en mantemento' : 'Web en liña'}
+              </button>
+            )}
+            <button onClick={onExit} className="text-[10px] bg-white text-black px-4 py-2 rounded-full font-bold hover:bg-[#8aa64a] hover:text-white transition-colors uppercase tracking-widest">Ver a web</button>
+            <button onClick={handleLogout} className="text-[10px] border border-white/15 text-white/60 px-4 py-2 rounded-full font-bold hover:text-white hover:border-white/40 transition-colors uppercase tracking-widest">Pechar sesión</button>
+          </div>
         </div>
-        <div className="flex gap-6 border-b border-gray-300 mb-8 overflow-x-auto">
+        <nav className="max-w-7xl mx-auto px-6 md:px-12 flex gap-6 overflow-x-auto no-scrollbar">
           {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'config'].map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab as any)} className={`pb-3 uppercase text-xs font-bold tracking-widest transition-colors whitespace-nowrap ${activeTab === tab ? 'border-b-2 border-[#4a5d23] text-[#4a5d23]' : 'text-gray-400 hover:text-gray-600'}`}>
-              {tab === 'dashboard' ? 'Panel Principal' : tab === 'reservations' ? 'Reservas' : tab === 'proposals' ? `Propostas (${projectContactsNewCount || newProposalsCount})` : tab === 'customers' ? 'Clientes' : tab === 'menu' ? 'Xestión Carta' : tab === 'events' ? 'Xestión Eventos' : 'Config'}
+            <button key={tab} onClick={() => setActiveTab(tab as any)} className={`pb-3 pt-1 uppercase text-[11px] font-bold tracking-widest transition-colors whitespace-nowrap border-b-2 ${activeTab === tab ? 'border-[#8aa64a] text-white' : 'border-transparent text-white/40 hover:text-white/80'}`}>
+              {tabLabel(tab)}
             </button>
           ))}
-        </div>
+        </nav>
+      </header>
+      <div className="max-w-7xl mx-auto p-6 md:p-12">
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
             {activeTab === 'dashboard' && renderDashboard()}
             {(activeTab === 'dashboard' || activeTab === 'reservations') && renderReservationsTable()}

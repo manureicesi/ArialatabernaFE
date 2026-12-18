@@ -61,7 +61,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentSection, onNavigate, isLightBack
         </div>
 
         {/* Desktop Menu */}
-        <div className="hidden md:flex gap-8">
+        <div className="hidden md:flex items-center gap-8">
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -80,16 +80,22 @@ const Navbar: React.FC<NavbarProps> = ({ currentSection, onNavigate, isLightBack
         <button 
           className={`md:hidden transition-colors duration-300 ${textColorClass}`}
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          aria-label={mobileMenuOpen ? 'Pechar menú' : 'Abrir menú'}
+          aria-expanded={mobileMenuOpen}
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-8 h-8">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+            {mobileMenuOpen ? (
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+            ) : (
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+            )}
           </svg>
         </button>
       </div>
 
       {/* Mobile Dropdown */}
       {mobileMenuOpen && (
-        <div className={`md:hidden absolute top-full left-0 w-full border-t p-6 flex flex-col gap-4 shadow-xl ${useDarkText ? 'bg-white border-gray-200' : 'bg-black border-gray-800'}`}>
+        <div className={`md:hidden absolute top-full left-0 w-full border-t p-6 flex flex-col gap-5 shadow-xl animate-in fade-in slide-in-from-top-2 ${useDarkText ? 'bg-white border-gray-200' : 'bg-black border-gray-800'}`}>
            {navItems.map((item) => (
             <button
               key={item.id}
