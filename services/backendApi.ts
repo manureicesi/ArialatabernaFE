@@ -13,7 +13,12 @@ export const SESSION_AUTH: BasicAuth = { username: '', password: '' };
 
 const toBasicAuthHeader = (auth: BasicAuth): string | null => {
   if (!auth.username && !auth.password) return null;
-  const token = btoa(`${auth.username}:${auth.password}`);
+  const bytes = new TextEncoder().encode(`${auth.username}:${auth.password}`);
+  let binary = '';
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  const token = btoa(binary);
   return `Basic ${token}`;
 };
 

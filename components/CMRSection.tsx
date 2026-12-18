@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Reservation, MenuItem, EventItem, ProjectProposal, EventCategory } from '../types';
 import { COLORS } from '../constants';
-import { backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
+import { ApiError, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
 interface CMRSectionProps {
   reservations: Reservation[];
@@ -542,17 +542,30 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     try {
       setIsLoggingIn(true);
       // Valida as credenciais e fixa a cookie de sesión (permite ver a web en mantemento).
-      await backendApi.session.login(nextAuth);
+      try {
+        await backendApi.session.login(nextAuth);
+      } catch (err) {
+        // Backend sen o endpoint de sesión (versión anterior): validar con Basic Auth coma antes.
+        if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+          await backendApi.admin.listConfig(nextAuth);
+        } else {
+          throw err;
+        }
+      }
       setAuth(nextAuth);
       setIsAuthenticated(true);
       setError('');
       setPassword('');
       refreshAdminReservations(nextAuth);
       onSessionChange?.(true);
-    } catch {
+    } catch (err) {
       setAuth(null);
       setIsAuthenticated(false);
-      setError('Credenciais incorrectas');
+      setError(
+        err instanceof ApiError && err.status === 401
+          ? 'Credenciais incorrectas'
+          : 'Non se puido conectar co servidor. Téntao de novo.'
+      );
     } finally {
       setIsLoggingIn(false);
     }
