@@ -113,6 +113,7 @@ export type BackendAdminMenuCategoryNode = {
 
 export type BackendNavItem = {
   key: string;
+  visible?: boolean;
   labelGl?: string | null;
   labelEs?: string | null;
   labelEn?: string | null;

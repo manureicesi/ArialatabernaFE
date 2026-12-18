@@ -25,6 +25,8 @@ type NavValue = {
   /** Entradas ordenadas e co nome xa resolvido para o idioma activo. */
   items: Array<{ key: string; id: Section; label: string }>;
   labelFor: (section: Section) => string;
+  /** Secciones que o admin ocultou (o inicio nunca se oculta). */
+  isHidden: (section: Section) => boolean;
   config: BackendNavItem[];
   refresh: () => void;
 };
@@ -54,7 +56,8 @@ export const NavConfigProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ...config.map((c) => NAV_SECTIONS.find((n) => n.key === c.key)).filter((n): n is { key: string; section: Section } => !!n),
       ...NAV_SECTIONS.filter((n) => !byKey.has(n.key)),
     ];
-    const items = ordered.map((n) => ({
+    const hidden = new Set(config.filter((c) => c.visible === false && c.key !== 'home').map((c) => c.key));
+    const items = ordered.filter((n) => !hidden.has(n.key)).map((n) => ({
       key: n.key,
       id: n.section,
       label: pickLabel(byKey.get(n.key), lang, (t.nav as Record<string, string>)[n.key] ?? n.key),
@@ -62,6 +65,7 @@ export const NavConfigProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return {
       items,
       labelFor: (section) => items.find((i) => i.id === section)?.label ?? '',
+      isHidden: (section) => NAV_SECTIONS.some((n) => n.section === section && hidden.has(n.key)),
       config,
       refresh,
     };

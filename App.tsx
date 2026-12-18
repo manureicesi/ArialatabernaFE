@@ -91,6 +91,14 @@ const App: React.FC = () => {
     return Section.HOME;
   };
 
+  // Se o admin oculta unha sección, quen entre pola súa ligazón directa vai ao inicio.
+  useEffect(() => {
+    if (nav.isHidden(activeSection)) {
+      setActiveSection(Section.HOME);
+      window.history.replaceState({}, '', '/');
+    }
+  }, [nav, activeSection]);
+
   const navigateToSection = (section: Section, opts?: { replace?: boolean }) => {
     setActiveSection(section);
 
