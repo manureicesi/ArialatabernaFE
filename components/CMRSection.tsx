@@ -6,7 +6,8 @@ import GalleryAdmin from './GalleryAdmin';
 import EventCategoriesAdmin from './EventCategoriesAdmin';
 import MenuTagsAdmin from './MenuTagsAdmin';
 import NavAdmin from './NavAdmin';
-import { ApiError, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
+import { prepareImageForUpload } from '../services/imageUpload';
+import { ApiError, apiErrorMessage, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
 interface CMRSectionProps {
   reservations: Reservation[];
@@ -173,6 +174,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   };
 
   const [menuTagsVersion, setMenuTagsVersion] = useState(0);
+  const [isUploadingMenuImage, setIsUploadingMenuImage] = useState(false);
   const [menuCategories, setMenuCategories] = useState<Array<BackendAdminMenuCategoryNode>>([]);
   const [isLoadingMenuCategories, setIsLoadingMenuCategories] = useState(false);
   const [newMenuCategory, setNewMenuCategory] = useState('');
@@ -586,7 +588,9 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       setAuth(null);
       setIsAuthenticated(false);
       setError(
-        err instanceof ApiError && err.status === 401
+        err instanceof ApiError && err.status === 429
+          ? 'Demasiados intentos fallidos. Agarda uns minutos e téntao de novo.'
+          : err instanceof ApiError && err.status === 401
           ? 'Credenciais incorrectas'
           : 'Non se puido conectar co servidor. Téntao de novo.'
       );
@@ -635,41 +639,28 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     }
   };
 
-  const handleMenuImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const MAX_SIZE = 800;
-      const QUALITY = 0.7;
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-        if (width > MAX_SIZE || height > MAX_SIZE) {
-          if (width > height) {
-            height = Math.round(height * (MAX_SIZE / width));
-            width = MAX_SIZE;
-          } else {
-            width = Math.round(width * (MAX_SIZE / height));
-            height = MAX_SIZE;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const resized = canvas.toDataURL('image/jpeg', QUALITY);
-          setNewItemImage(resized);
-        }
-      };
-      img.src = URL.createObjectURL(file);
+  const handleMenuImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file || !auth) return;
+    setIsUploadingMenuImage(true);
+    setMenuSaveError('');
+    try {
+      // Sóbese como ficheiro (non base64): o servidor garda a imaxe e devolve a súa URL interna.
+      const { blob, filename } = await prepareImageForUpload(file);
+      const uploaded = await backendApi.admin.uploadMenuImage(auth, blob, filename);
+      setNewItemImage(uploaded.url);
+    } catch (err) {
+      setMenuSaveError(apiErrorMessage(err, 'Non se puido subir a imaxe.'));
+    } finally {
+      setIsUploadingMenuImage(false);
+      input.value = '';
     }
   };
 
   const handleSaveMenuItem = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!auth) return;
+      if (!auth || isUploadingMenuImage) return;
 
       const editList = menuType === 'food' ? foodMenu : wineMenu;
       const editItem = editMenuIndex !== null ? editList[editMenuIndex] : null;
@@ -1220,6 +1211,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                       onChange={handleMenuImageUpload} 
                       className="border p-1.5 rounded text-xs w-full text-black file:mr-4 file:py-1 file:px-2 file:rounded-sm file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" 
                     />
+                    {isUploadingMenuImage && <div className="text-[10px] uppercase font-bold text-gray-400 mt-1">Subindo imaxe...</div>}
                     {newItemImage && (
                       <div className="mt-2 flex items-center gap-2">
                         <img src={newItemImage} alt="Preview" className="w-10 h-10 object-cover rounded border" />

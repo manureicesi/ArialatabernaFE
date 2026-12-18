@@ -394,6 +394,12 @@ export const backendApi = {
 
   admin: {
     listPhotos: (auth: BasicAuth) => request<Array<BackendPhoto>>('/api/v1/admin/photos', 'GET', undefined, auth),
+    /** Foto dun prato/viño: ficheiro interno con URL propia, que non sae na galería. */
+    uploadMenuImage: (auth: BasicAuth, file: Blob, filename: string) => {
+      const form = new FormData();
+      form.append('file', file, filename);
+      return request<{ url: string; thumbUrl: string }>('/api/v1/admin/menu/image', 'POST', form, auth);
+    },
     uploadPhoto: (auth: BasicAuth, file: Blob, filename: string, folderId: number | null) => {
       const form = new FormData();
       form.append('file', file, filename);
