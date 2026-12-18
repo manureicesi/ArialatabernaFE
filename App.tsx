@@ -1143,9 +1143,8 @@ const App: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-16 mb-20">
             <div className="md:col-span-2">
               <div className="text-white font-black text-2xl uppercase tracking-[0.15em] mb-6">A RIALA <span className="font-light text-[#8aa64a]">TABERNA</span></div>
-              <p className="font-serif max-w-sm text-lg italic leading-relaxed text-white/60">{t.footer.tagline}</p>
               {(contactPhone || (contactMail && contactMail.length > 1) || addressText || mapsUrl) && (
-                <div className="mt-8 space-y-2 text-sm">
+                <div className="mt-6 space-y-2 text-sm">
                   {(addressText || mapsUrl) && <div><AddressLink address={addressText} mapsUrl={mapsUrl} className="hover:text-white transition-colors" /></div>}
                   {contactPhone && <a href={`tel:${contactPhone.replace(/\s+/g, '')}`} className="block hover:text-white transition-colors">{contactPhone}</a>}
                   {contactMail && contactMail.length > 1 && <a href={`mailto:${contactMail}`} className="block hover:text-white transition-colors">{contactMail}</a>}

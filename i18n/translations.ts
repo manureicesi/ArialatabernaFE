@@ -216,7 +216,6 @@ const gl = {
     cta: 'Envíanos o teu CV',
   },
   footer: {
-    tagline: 'Zona dos Viños. Un espazo de encontro cultural e gastronómico no corazón da Estrada.',
     navigation: 'Navegación',
     legal: 'Legal',
     legalNotice: 'Aviso legal',
@@ -519,7 +518,6 @@ const es: Messages = {
     cta: 'Envíanos tu CV',
   },
   footer: {
-    tagline: 'Zona dos Viños. Un espacio de encuentro cultural y gastronómico en el corazón de A Estrada.',
     navigation: 'Navegación',
     legal: 'Legal',
     legalNotice: 'Aviso legal',
@@ -820,7 +818,6 @@ const en: Messages = {
     cta: 'Send us your CV',
   },
   footer: {
-    tagline: 'Zona dos Viños. A cultural and culinary meeting place in the heart of A Estrada.',
     navigation: 'Navigation',
     legal: 'Legal',
     legalNotice: 'Legal notice',
