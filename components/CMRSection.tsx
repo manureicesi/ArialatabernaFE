@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Reservation, MenuItem, EventItem, ProjectProposal, EventCategory } from '../types';
 import { COLORS } from '../constants';
-import { backendApi, BasicAuth, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
+import { safeExternalUrl } from './AddressLink';
+import GalleryAdmin from './GalleryAdmin';
+import EventCategoriesAdmin from './EventCategoriesAdmin';
+import MenuTagsAdmin from './MenuTagsAdmin';
+import NavAdmin from './NavAdmin';
+import { prepareImageForUpload } from '../services/imageUpload';
+import { ApiError, apiErrorMessage, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
 interface CMRSectionProps {
   reservations: Reservation[];
@@ -15,7 +21,28 @@ interface CMRSectionProps {
   proposals: ProjectProposal[];
   setProposals: React.Dispatch<React.SetStateAction<ProjectProposal[]>>;
   onExit: () => void;
+  onSessionChange?: (authenticated: boolean) => void;
 }
+
+const MAINTENANCE_KEY = 'modo-mantenimiento';
+const MAINTENANCE_MESSAGE_KEY = 'mensaje-mantenimiento';
+const RESERVATIONS_KEY = 'reserva-activa';
+// Axuda que se amosa no CRM baixo cada clave de configuración.
+const CONFIG_DESCRIPTIONS: Record<string, string> = {
+  'direccion': 'Enderezo en texto que se amosa na web (reservas, pé de páxina e páxina de mantemento).',
+  'url-google-maps': 'Ligazón de Google Maps do local. En Google Maps: Compartir → Copiar ligazón (https://maps.app.goo.gl/...). Baleira = enderezo sen ligazón.',
+  'telefono-contacto': 'Teléfono de contacto que se amosa na web.',
+  'mail-contacto': 'Correo electrónico de contacto que se amosa na web.',
+  'horario': 'Horario da portada. Separa as liñas con | (ex: Mar–Xov 19:00–00:00 | Ven–Sáb 13:00–02:00).',
+  'reserva-activa': 'true / false: activa ou desactiva o formulario de reservas.',
+  'modo-mantenimiento': 'true / false: pecha a web ao público (mellor co interruptor de arriba).',
+  'mensaje-mantenimiento': 'Mensaxe da páxina de mantemento.',
+  'url-img-hone': 'URL da imaxe de fondo da portada.',
+  'url-hone': 'URL pública da web (úsase nas ligazóns dos correos).',
+};
+
+const isTruthyConfig = (raw: string | undefined | null) =>
+  ['true', '1', 'si', 'sí', 'yes', 'on'].includes(String(raw ?? '').trim().toLowerCase());
 
 const CMRSection: React.FC<CMRSectionProps> = ({ 
     reservations, 
@@ -24,14 +51,21 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     wineMenu, setWineMenu,
     events, setEvents,
     proposals, setProposals,
-    onExit 
+    onExit,
+    onSessionChange,
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [siteMaintenance, setSiteMaintenance] = useState<boolean | null>(null);
+  const [maintenanceMessageDraft, setMaintenanceMessageDraft] = useState('');
+  const [isTogglingFlag, setIsTogglingFlag] = useState<string | null>(null);
+  const [flagError, setFlagError] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [auth, setAuth] = useState<BasicAuth | null>(null);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'reservations' | 'customers' | 'menu' | 'events' | 'proposals' | 'config'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'reservations' | 'customers' | 'menu' | 'events' | 'proposals' | 'gallery' | 'config'>('dashboard');
 
   const [serviceWindowDate, setServiceWindowDate] = useState('');
   const [serviceWindowDateEnd, setServiceWindowDateEnd] = useState('');
@@ -139,6 +173,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       .map((it) => it.label);
   };
 
+  const [menuTagsVersion, setMenuTagsVersion] = useState(0);
+  const [isUploadingMenuImage, setIsUploadingMenuImage] = useState(false);
   const [menuCategories, setMenuCategories] = useState<Array<BackendAdminMenuCategoryNode>>([]);
   const [isLoadingMenuCategories, setIsLoadingMenuCategories] = useState(false);
   const [newMenuCategory, setNewMenuCategory] = useState('');
@@ -161,6 +197,10 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const [newEventLocationName, setNewEventLocationName] = useState('');
   const [newEventIsPublished, setNewEventIsPublished] = useState(true);
   const [newEventCat, setNewEventCat] = useState<EventCategory>('Concerto');
+  // Categorías configurables (as carga EventCategoriesAdmin); mentres tanto, as de sempre.
+  const [eventCategoryNames, setEventCategoryNames] = useState<string[]>([
+    'Exposición', 'Zona dos viños', 'Cata', '[·] de encontro', 'Concerto', 'Arte escénica', 'Humor', 'Palabra dita e escrita',
+  ]);
 
   const mappedAdminReservations = useMemo<Array<Reservation>>(() => {
     return (adminReservations || []).map((r) => {
@@ -437,7 +477,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       .finally(() => {
         setIsLoadingWineTypeOptions(false);
       });
-  }, [activeTab, menuType, auth]);
+  }, [activeTab, menuType, auth, menuTagsVersion]);
 
   const handleCreateMenuCategory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -486,57 +526,141 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     return undefined;
   };
 
+  // Restaurar a sesión (cookie HttpOnly) ao volver ao CRM desde a web.
+  useEffect(() => {
+    let cancelled = false;
+    backendApi.session
+      .check()
+      .then((res) => {
+        if (cancelled || !res?.authenticated) return;
+        setAuth(SESSION_AUTH);
+        setIsAuthenticated(true);
+        refreshAdminReservations(SESSION_AUTH);
+      })
+      .catch(() => {
+        // sen sesión: amosar o formulario
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingSession(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Estado do modo mantemento para a cabeceira do panel.
+  useEffect(() => {
+    if (!auth) return;
+    backendApi.admin
+      .listConfig(auth)
+      .then((items) => {
+        const list = Array.isArray(items) ? items : [];
+        setSiteMaintenance(isTruthyConfig(list.find((it) => it.key === MAINTENANCE_KEY)?.value));
+        setMaintenanceMessageDraft(list.find((it) => it.key === MAINTENANCE_MESSAGE_KEY)?.value ?? '');
+      })
+      .catch(() => setSiteMaintenance(null));
+  }, [auth]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoggingIn) return;
     const nextAuth: BasicAuth = { username, password };
     try {
-      await backendApi.admin.listConfig(nextAuth);
+      setIsLoggingIn(true);
+      // Valida as credenciais e fixa a cookie de sesión (permite ver a web en mantemento).
+      try {
+        await backendApi.session.login(nextAuth);
+      } catch (err) {
+        // Backend sen o endpoint de sesión (versión anterior): validar con Basic Auth coma antes.
+        if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+          await backendApi.admin.listConfig(nextAuth);
+        } else {
+          throw err;
+        }
+      }
       setAuth(nextAuth);
       setIsAuthenticated(true);
       setError('');
+      setPassword('');
       refreshAdminReservations(nextAuth);
-    } catch {
+      onSessionChange?.(true);
+    } catch (err) {
       setAuth(null);
       setIsAuthenticated(false);
-      setError('Credenciais incorrectas');
+      setError(
+        err instanceof ApiError && err.status === 429
+          ? 'Demasiados intentos fallidos. Agarda uns minutos e téntao de novo.'
+          : err instanceof ApiError && err.status === 401
+          ? 'Credenciais incorrectas'
+          : 'Non se puido conectar co servidor. Téntao de novo.'
+      );
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
-  const handleMenuImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const MAX_SIZE = 800;
-      const QUALITY = 0.7;
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-        if (width > MAX_SIZE || height > MAX_SIZE) {
-          if (width > height) {
-            height = Math.round(height * (MAX_SIZE / width));
-            width = MAX_SIZE;
-          } else {
-            width = Math.round(width * (MAX_SIZE / height));
-            height = MAX_SIZE;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const resized = canvas.toDataURL('image/jpeg', QUALITY);
-          setNewItemImage(resized);
-        }
-      };
-      img.src = URL.createObjectURL(file);
+  const handleLogout = async () => {
+    try {
+      await backendApi.session.logout();
+    } catch {
+      // ignorar
+    }
+    setAuth(null);
+    setIsAuthenticated(false);
+    setUsername('');
+    setPassword('');
+    onSessionChange?.(false);
+  };
+
+  const saveConfigValue = async (key: string, value: string) => {
+    if (!auth) return;
+    await backendApi.admin.setConfig(auth, key, value);
+    const items = await backendApi.admin.listConfig(auth);
+    const next = Array.isArray(items) ? items : [];
+    setAdminConfigItems(next);
+    setAdminConfigDraft(next.reduce((acc, x) => ({ ...acc, [x.key]: x.value }), {} as Record<string, string>));
+    setSiteMaintenance(isTruthyConfig(next.find((it) => it.key === MAINTENANCE_KEY)?.value));
+  };
+
+  const toggleFlag = async (key: string, nextValue: boolean) => {
+    if (isTogglingFlag) return;
+    setFlagError('');
+    setIsTogglingFlag(key);
+    try {
+      if (key === MAINTENANCE_KEY) {
+        await saveConfigValue(MAINTENANCE_MESSAGE_KEY, maintenanceMessageDraft.trim());
+      }
+      await saveConfigValue(key, nextValue ? 'true' : 'false');
+      onSessionChange?.(true);
+    } catch {
+      setFlagError('Non se puido gardar o cambio. Téntao de novo.');
+    } finally {
+      setIsTogglingFlag(null);
+    }
+  };
+
+  const handleMenuImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file || !auth) return;
+    setIsUploadingMenuImage(true);
+    setMenuSaveError('');
+    try {
+      // Sóbese como ficheiro (non base64): o servidor garda a imaxe e devolve a súa URL interna.
+      const { blob, filename } = await prepareImageForUpload(file);
+      const uploaded = await backendApi.admin.uploadMenuImage(auth, blob, filename);
+      setNewItemImage(uploaded.url);
+    } catch (err) {
+      setMenuSaveError(apiErrorMessage(err, 'Non se puido subir a imaxe.'));
+    } finally {
+      setIsUploadingMenuImage(false);
+      input.value = '';
     }
   };
 
   const handleSaveMenuItem = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!auth) return;
+      if (!auth || isUploadingMenuImage) return;
 
       const editList = menuType === 'food' ? foodMenu : wineMenu;
       const editItem = editMenuIndex !== null ? editList[editMenuIndex] : null;
@@ -963,6 +1087,13 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const renderMenuManagement = () => (
       <div>
+          {auth && (
+            <div className="mb-8 space-y-4">
+              <MenuTagsAdmin auth={auth} group="food" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
+              <MenuTagsAdmin auth={auth} group="wine" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
+            </div>
+          )}
+
           <div className="flex gap-4 mb-6">
               <button onClick={() => { setMenuType('food'); resetMenuForm(); }} className={`px-4 py-2 rounded text-sm font-bold uppercase tracking-wider ${menuType === 'food' ? 'bg-[#4a5d23] text-white' : 'bg-white border text-gray-600'}`}>Cociña</button>
               <button onClick={() => { setMenuType('wine'); resetMenuForm(); }} className={`px-4 py-2 rounded text-sm font-bold uppercase tracking-wider ${menuType === 'wine' ? 'bg-[#4a5d23] text-white' : 'bg-white border text-gray-600'}`}>Adega</button>
@@ -1080,6 +1211,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                       onChange={handleMenuImageUpload} 
                       className="border p-1.5 rounded text-xs w-full text-black file:mr-4 file:py-1 file:px-2 file:rounded-sm file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" 
                     />
+                    {isUploadingMenuImage && <div className="text-[10px] uppercase font-bold text-gray-400 mt-1">Subindo imaxe...</div>}
                     {newItemImage && (
                       <div className="mt-2 flex items-center gap-2">
                         <img src={newItemImage} alt="Preview" className="w-10 h-10 object-cover rounded border" />
@@ -1184,92 +1316,22 @@ const CMRSection: React.FC<CMRSectionProps> = ({
               </table>
           </div>
 
-          <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mt-10">
-            <h3 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-4">Categorías do menú</h3>
-
-            <form onSubmit={handleCreateMenuCategory} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end mb-8">
-              <input
-                type="text"
-                placeholder="Categoría (Ex: vino / comida)"
-                required
-                value={newMenuCategory}
-                onChange={(e) => setNewMenuCategory(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <input
-                type="text"
-                placeholder="Subcategoría (opcional)"
-                value={newMenuSubcategory}
-                onChange={(e) => setNewMenuSubcategory(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <input
-                type="number"
-                placeholder="Orden"
-                required
-                value={newMenuOrden}
-                onChange={(e) => setNewMenuOrden(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <button type="submit" className="bg-gray-900 hover:bg-gray-800 text-white p-2 rounded text-sm font-bold uppercase">
-                Gardar
-              </button>
-            </form>
-
-            {isLoadingMenuCategories ? (
-              <div className="text-sm text-gray-400 italic">Cargando categorías...</div>
-            ) : menuCategories.length === 0 ? (
-              <div className="text-sm text-gray-400 italic">Non hai categorías.</div>
-            ) : (
-              <div className="space-y-3">
-                {menuCategories
-                  .slice()
-                  .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))
-                  .map((cat) => (
-                    <div key={`${cat.category}-${cat.subcategory ?? 'root'}`} className="border border-gray-100 rounded p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="text-sm font-bold text-black uppercase tracking-wider">{cat.category}</div>
-                        <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold">Orden: {cat.orden}</div>
-                      </div>
-
-                      {cat.children && cat.children.length > 0 && (
-                        <div className="mt-3 pl-4 border-l border-gray-200 space-y-2">
-                          {cat.children
-                            .slice()
-                            .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))
-                            .map((sub) => (
-                              <div key={`${sub.category}-${sub.subcategory ?? 'root'}`} className="flex items-center justify-between gap-3">
-                                <div className="text-sm text-gray-800">{sub.subcategory}</div>
-                                <div className="flex items-center gap-3">
-                                  <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold">Orden: {sub.orden}</div>
-                                  {(() => {
-                                    const subId = getMenuCategoryNodeId(sub);
-                                    return (
-                                  <button
-                                    type="button"
-                                    disabled={!subId}
-                                    onClick={() => handleDeleteMenuCategoryNode(subId as any)}
-                                    className={`text-[10px] font-bold uppercase ${subId ? 'text-red-500 hover:text-red-700' : 'text-gray-300 cursor-not-allowed'}`}
-                                  >
-                                    Borrar
-                                  </button>
-                                    );
-                                  })()}
-                                </div>
-                              </div>
-                            ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-              </div>
-            )}
-          </div>
       </div>
   );
 
   const renderEventManagement = () => (
       <div>
+         {auth && (
+           <EventCategoriesAdmin
+             auth={auth}
+             onChanged={(list) => {
+               const names = list.map((c) => c.name);
+               if (names.length) setEventCategoryNames(names);
+               // Se a categoría escollida foi renomeada/borrada, pasar á primeira dispoñible.
+               setNewEventCat((cur) => (names.length && !names.includes(cur) && editEventId === null ? names[0] : cur));
+             }}
+           />
+         )}
          <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-8 border-l-4" style={{ borderLeftColor: editEventId !== null ? '#3b82f6' : COLORS.mossGreen }}>
               <h3 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-4">{editEventId !== null ? 'Editando Evento' : 'Novo Evento'}</h3>
               {eventSaveError && (
@@ -1283,14 +1345,9 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   <input type="datetime-local" required value={newEventDateStart} onChange={e => setNewEventDateStart(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <input type="datetime-local" value={newEventDateEnd} onChange={e => setNewEventDateEnd(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <select value={newEventCat} onChange={e => setNewEventCat(e.target.value as any)} className="border p-2 rounded text-sm w-full text-black">
-                      <option value="Exposición">Exposición</option>
-                      <option value="Zona dos viños">Zona dos viños</option>
-                      <option value="Cata">Cata</option>
-                      <option value="[·] de encontro">[·] de encontro</option>
-                      <option value="Concerto">Concerto</option>
-                      <option value="Arte escénica">Arte escénica</option>
-                      <option value="Humor">Humor</option>
-                      <option value="Palabra dita e escrita">Palabra dita e escrita</option>
+                      {/* Se o evento ten unha categoría que xa non está na lista, mantense visible para non perdela ao gardar */}
+                      {newEventCat && !eventCategoryNames.includes(newEventCat) && <option value={newEventCat}>{newEventCat}</option>}
+                      {eventCategoryNames.map((name) => <option key={name} value={name}>{name}</option>)}
                   </select>
                   <input type="text" placeholder="Localización (opcional)" value={newEventLocationName} onChange={e => setNewEventLocationName(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <div className="flex flex-col gap-1 w-full">
@@ -1952,7 +2009,106 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     </div>
   );
 
+  const renderSiteControls = () => {
+    const maintenanceOn = siteMaintenance ?? isTruthyConfig(adminConfigItems.find((it) => it.key === MAINTENANCE_KEY)?.value);
+    const reservationsOn = isTruthyConfig(adminConfigItems.find((it) => it.key === RESERVATIONS_KEY)?.value);
+    const Toggle = ({ on, busy, onClick, label }: { on: boolean; busy: boolean; onClick: () => void; label: string }) => (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        disabled={busy}
+        onClick={onClick}
+        className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors duration-300 disabled:opacity-50 ${on ? 'bg-[#4a5d23]' : 'bg-gray-300'}`}
+      >
+        <span className={`inline-block h-6 w-6 rounded-full bg-white shadow transition-transform duration-300 ${on ? 'translate-x-7' : 'translate-x-1'}`} />
+      </button>
+    );
+
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div className={`lg:col-span-2 rounded-xl border p-6 transition-colors ${maintenanceOn ? 'bg-amber-50 border-amber-300' : 'bg-white border-gray-200'}`}>
+          <div className="flex items-start justify-between gap-6">
+            <div>
+              <div className="text-xs uppercase tracking-widest font-bold text-gray-400">Modo mantemento</div>
+              <div className="mt-1 text-lg font-bold text-gray-900">
+                {maintenanceOn ? 'A web está pechada ao público' : 'A web está aberta ao público'}
+              </div>
+              <p className="mt-2 text-sm text-gray-600 max-w-xl">
+                Cando está activo, os visitantes ven unha páxina de mantemento e a API pública non responde.
+                Ti, coa sesión iniciada, podes seguir navegando a web con normalidade.
+              </p>
+            </div>
+            <Toggle
+              on={maintenanceOn}
+              busy={isTogglingFlag !== null}
+              label="Activar modo mantemento"
+              onClick={() => {
+                if (!maintenanceOn && !window.confirm('Activar o modo mantemento? A web deixará de estar dispoñible para o público.')) return;
+                toggleFlag(MAINTENANCE_KEY, !maintenanceOn);
+              }}
+            />
+          </div>
+          <div className="mt-5">
+            <label className="block text-[10px] uppercase tracking-widest font-bold text-gray-500 mb-2">Mensaxe para os visitantes (opcional)</label>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={maintenanceMessageDraft}
+                onChange={(e) => setMaintenanceMessageDraft(e.target.value)}
+                placeholder="Estamos a poñer a punto a taberna. Volvemos moi pronto."
+                className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm text-black bg-white focus:outline-none focus:ring-2 focus:ring-[#4a5d23]/40"
+              />
+              <button
+                type="button"
+                disabled={isTogglingFlag !== null}
+                onClick={async () => {
+                  setFlagError('');
+                  setIsTogglingFlag(MAINTENANCE_MESSAGE_KEY);
+                  try {
+                    await saveConfigValue(MAINTENANCE_MESSAGE_KEY, maintenanceMessageDraft.trim());
+                  } catch {
+                    setFlagError('Non se puido gardar a mensaxe.');
+                  } finally {
+                    setIsTogglingFlag(null);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest border border-gray-300 text-gray-700 hover:border-black hover:text-black disabled:opacity-40"
+              >
+                Gardar mensaxe
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-gray-200 bg-white p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-xs uppercase tracking-widest font-bold text-gray-400">Reservas online</div>
+              <div className="mt-1 text-lg font-bold text-gray-900">{reservationsOn ? 'Activas' : 'Desactivadas'}</div>
+            </div>
+            <Toggle
+              on={reservationsOn}
+              busy={isTogglingFlag !== null}
+              label="Activar reservas online"
+              onClick={() => toggleFlag(RESERVATIONS_KEY, !reservationsOn)}
+            />
+          </div>
+          <p className="text-sm text-gray-600">Mostra ou oculta o formulario de reservas na web.</p>
+        </div>
+
+        {flagError && (
+          <div className="lg:col-span-3 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{flagError}</div>
+        )}
+      </div>
+    );
+  };
+
   const renderConfigManagement = () => (
+    <>
+    {renderSiteControls()}
+    {auth && <NavAdmin auth={auth} />}
     <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
       <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
         <div>
@@ -1996,14 +2152,29 @@ const CMRSection: React.FC<CMRSectionProps> = ({
           <tbody className="divide-y divide-gray-100">
             {adminConfigItems.map((it) => (
               <tr key={it.key} className="hover:bg-gray-50">
-                <td className="px-6 py-4 font-mono text-xs text-gray-700">{it.key}</td>
+                <td className="px-6 py-4 align-top">
+                  <div className="font-mono text-xs text-gray-700">{it.key}</div>
+                  {CONFIG_DESCRIPTIONS[it.key] && (
+                    <div className="mt-1 text-[11px] text-gray-400 max-w-xs leading-snug">{CONFIG_DESCRIPTIONS[it.key]}</div>
+                  )}
+                </td>
                 <td className="px-6 py-4">
                   <input
                     type="text"
                     value={adminConfigDraft[it.key] ?? ''}
                     onChange={(e) => setAdminConfigDraft((prev) => ({ ...prev, [it.key]: e.target.value }))}
                     className="w-full border border-gray-200 rounded p-2 text-sm text-black"
+                    placeholder={it.key === 'url-google-maps' ? 'https://maps.app.goo.gl/...' : undefined}
                   />
+                  {it.key === 'url-google-maps' && (adminConfigDraft[it.key] ?? '').trim() !== '' && (
+                    safeExternalUrl(adminConfigDraft[it.key]) ? (
+                      <a href={safeExternalUrl(adminConfigDraft[it.key]) as string} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:underline">
+                        Probar ligazón ↗
+                      </a>
+                    ) : (
+                      <div className="mt-1 text-[11px] text-red-600">A ligazón debe comezar por https://</div>
+                    )
+                  )}
                 </td>
                 <td className="px-6 py-4 text-right">
                   <button
@@ -2012,11 +2183,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                       const nextValue = adminConfigDraft[it.key] ?? '';
                       try {
                         setSavingConfigKey(it.key);
-                        await backendApi.admin.setConfig(auth, it.key, nextValue);
-                        const items = await backendApi.admin.listConfig(auth);
-                        const next = Array.isArray(items) ? items : [];
-                        setAdminConfigItems(next);
-                        setAdminConfigDraft(next.reduce((acc, x) => ({ ...acc, [x.key]: x.value }), {} as Record<string, string>));
+                        await saveConfigValue(it.key, nextValue);
+                        if (it.key === MAINTENANCE_KEY || it.key === RESERVATIONS_KEY) onSessionChange?.(true);
                       } catch {
                         // ignore
                       } finally {
@@ -2051,57 +2219,112 @@ const CMRSection: React.FC<CMRSectionProps> = ({
         </table>
       </div>
     </div>
+    </>
   );
+
+  if (isCheckingSession) {
+    return (
+      <div className="min-h-screen bg-[#0d0f0a] flex items-center justify-center">
+        <div className="h-10 w-10 rounded-full border-2 border-white/10 border-t-[#8aa64a] animate-spin" aria-label="Cargando" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
-        <div className="bg-white p-8 rounded-lg shadow-xl w-full max-md border border-gray-200">
-          <h2 className="text-2xl font-bold mb-6 text-center uppercase tracking-tighter text-black">Acceso CMR</h2>
-          <form onSubmit={handleLogin} className="space-y-4">
+      <div className="min-h-screen bg-[#0d0f0a] grain flex items-center justify-center p-6 relative overflow-hidden">
+        <div className="absolute -top-40 -right-40 w-[520px] h-[520px] rounded-full bg-[#4a5d23]/25 blur-3xl" />
+        <div className="absolute -bottom-40 -left-40 w-[420px] h-[420px] rounded-full bg-[#4a5d23]/10 blur-3xl" />
+        <div className="relative w-full max-w-md animate-in fade-in zoom-in-95">
+          <div className="text-center mb-10">
+            <div className="text-white text-3xl font-black tracking-[0.2em]">A RIALA</div>
+            <div className="text-[#8aa64a] text-xs tracking-[0.6em] mt-2">TABERNA · CRM</div>
+          </div>
+          <form onSubmit={handleLogin} className="bg-white/[0.04] backdrop-blur-xl border border-white/10 rounded-2xl p-8 space-y-5 shadow-2xl">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-widest text-gray-500 mb-1">Usuario</label>
+              <label htmlFor="cmr-user" className="block text-[10px] font-bold uppercase tracking-[0.25em] text-white/50 mb-2">Usuario</label>
               <input
+                id="cmr-user"
                 type="text"
+                autoComplete="username"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
-                className="w-full border p-3 rounded focus:outline-none focus:ring-2 focus:ring-[#4a5d23] text-black"
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-white/25 focus:outline-none focus:border-[#8aa64a] transition-colors"
                 placeholder="admin"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold uppercase tracking-widest text-gray-500 mb-1">Contrasinal</label>
-              <input 
-                type="password" 
-                value={password} 
+              <label htmlFor="cmr-pass" className="block text-[10px] font-bold uppercase tracking-[0.25em] text-white/50 mb-2">Contrasinal</label>
+              <input
+                id="cmr-pass"
+                type="password"
+                autoComplete="current-password"
+                value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="w-full border p-3 rounded focus:outline-none focus:ring-2 focus:ring-[#4a5d23] text-black" 
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-white/25 focus:outline-none focus:border-[#8aa64a] transition-colors"
                 placeholder="••••••••"
               />
             </div>
-            {error && <p className="text-red-500 text-xs font-bold">{error}</p>}
-            <button type="submit" className="w-full bg-black text-white py-3 font-bold uppercase tracking-widest hover:bg-[#4a5d23] transition-colors">Entrar</button>
-            <button type="button" onClick={onExit} className="w-full text-gray-400 text-xs uppercase font-bold mt-4 hover:text-black">Volver á web</button>
+            {error && <p className="text-red-400 text-xs font-bold tracking-wide">{error}</p>}
+            <button
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full bg-[#4a5d23] text-white py-3.5 rounded-lg font-bold uppercase tracking-[0.25em] text-sm hover:bg-[#5b722d] transition-colors disabled:opacity-50"
+            >
+              {isLoggingIn ? 'Entrando…' : 'Entrar'}
+            </button>
+            <button type="button" onClick={onExit} className="w-full text-white/40 text-[10px] uppercase font-bold tracking-[0.25em] pt-2 hover:text-white transition-colors">
+              ← Volver á web
+            </button>
           </form>
         </div>
       </div>
     );
   }
 
+  const tabLabel = (tab: string) =>
+    tab === 'dashboard' ? 'Panel Principal'
+      : tab === 'reservations' ? 'Reservas'
+      : tab === 'proposals' ? `Propostas (${projectContactsNewCount || newProposalsCount})`
+      : tab === 'customers' ? 'Clientes'
+      : tab === 'menu' ? 'Xestión Carta'
+      : tab === 'events' ? 'Xestión Eventos'
+      : tab === 'gallery' ? 'Galería'
+      : 'Config';
+
   return (
-    <div className="min-h-screen bg-gray-100 text-gray-800 p-6 md:p-12 font-sans">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <div><h1 className="text-3xl font-bold tracking-tight text-gray-900">CMR <span style={{color: COLORS.mossGreen}}>Taberna</span></h1><p className="text-gray-500">Panel de Xestión e Relación con Clientes</p></div>
-          <button onClick={onExit} className="text-sm bg-black text-white px-4 py-2 hover:bg-gray-800 transition-colors uppercase tracking-widest">Saír á Web</button>
+    <div className="min-h-screen bg-[#f4f4f1] text-gray-800 font-sans">
+      <header className="bg-[#0d0f0a] text-white">
+        <div className="max-w-7xl mx-auto px-6 md:px-12 py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-black tracking-[0.15em]">A RIALA <span className="font-light text-[#8aa64a]">CRM</span></h1>
+            <p className="text-white/40 text-xs tracking-widest uppercase mt-1">Panel de xestión e relación con clientes</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {siteMaintenance !== null && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('config')}
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-[10px] font-bold uppercase tracking-widest border transition-colors ${siteMaintenance ? 'border-amber-400/60 text-amber-300 hover:bg-amber-400/10' : 'border-white/15 text-white/60 hover:text-white'}`}
+                title="Xestionar modo mantemento"
+              >
+                <span className={`h-2 w-2 rounded-full ${siteMaintenance ? 'bg-amber-400 animate-pulse' : 'bg-[#8aa64a]'}`} />
+                {siteMaintenance ? 'Web en mantemento' : 'Web en liña'}
+              </button>
+            )}
+            <button onClick={onExit} className="text-[10px] bg-white text-black px-4 py-2 rounded-full font-bold hover:bg-[#8aa64a] hover:text-white transition-colors uppercase tracking-widest">Ver a web</button>
+            <button onClick={handleLogout} className="text-[10px] border border-white/15 text-white/60 px-4 py-2 rounded-full font-bold hover:text-white hover:border-white/40 transition-colors uppercase tracking-widest">Pechar sesión</button>
+          </div>
         </div>
-        <div className="flex gap-6 border-b border-gray-300 mb-8 overflow-x-auto">
-          {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'config'].map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab as any)} className={`pb-3 uppercase text-xs font-bold tracking-widest transition-colors whitespace-nowrap ${activeTab === tab ? 'border-b-2 border-[#4a5d23] text-[#4a5d23]' : 'text-gray-400 hover:text-gray-600'}`}>
-              {tab === 'dashboard' ? 'Panel Principal' : tab === 'reservations' ? 'Reservas' : tab === 'proposals' ? `Propostas (${projectContactsNewCount || newProposalsCount})` : tab === 'customers' ? 'Clientes' : tab === 'menu' ? 'Xestión Carta' : tab === 'events' ? 'Xestión Eventos' : 'Config'}
+        <nav className="max-w-7xl mx-auto px-6 md:px-12 flex gap-6 overflow-x-auto no-scrollbar">
+          {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'gallery', 'config'].map(tab => (
+            <button key={tab} onClick={() => setActiveTab(tab as any)} className={`pb-3 pt-1 uppercase text-[11px] font-bold tracking-widest transition-colors whitespace-nowrap border-b-2 ${activeTab === tab ? 'border-[#8aa64a] text-white' : 'border-transparent text-white/40 hover:text-white/80'}`}>
+              {tabLabel(tab)}
             </button>
           ))}
-        </div>
+        </nav>
+      </header>
+      <div className="max-w-7xl mx-auto p-6 md:p-12">
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
             {activeTab === 'dashboard' && renderDashboard()}
             {(activeTab === 'dashboard' || activeTab === 'reservations') && renderReservationsTable()}
@@ -2109,6 +2332,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
             {activeTab === 'customers' && renderCustomers()}
             {activeTab === 'menu' && renderMenuManagement()}
             {activeTab === 'events' && renderEventManagement()}
+            {activeTab === 'gallery' && auth && <GalleryAdmin auth={auth} />}
             {activeTab === 'config' && renderConfigManagement()}
         </div>
       </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { COLORS } from '../constants';
 import { Section } from '../types';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface CookieBannerProps {
   onNavigate: (section: Section) => void;
@@ -8,6 +9,7 @@ interface CookieBannerProps {
 
 const CookieBanner: React.FC<CookieBannerProps> = ({ onNavigate }) => {
   const [isVisible, setIsVisible] = useState(false);
+  const { t } = useI18n();
 
   useEffect(() => {
     const consent = localStorage.getItem('ariala_cookie_consent');
@@ -33,10 +35,10 @@ const CookieBanner: React.FC<CookieBannerProps> = ({ onNavigate }) => {
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="text-gray-700 text-sm md:flex-1">
           <p className="mb-2">
-            <strong>Uso de Cookies:</strong> Utilizamos cookies propias e de terceiros para mellorar a túa experiencia de navegación e analizar o uso da web.
+            <strong>{t.cookies.title}</strong> {t.cookies.text}
           </p>
           <p className="text-xs text-gray-500">
-            Podes obter máis información na nosa <button onClick={() => onNavigate(Section.COOKIES)} className="underline hover:text-black">Política de Cookies</button>.
+            {t.cookies.moreBefore} <button onClick={() => onNavigate(Section.COOKIES)} className="underline hover:text-black">{t.cookies.moreLink}</button>.
           </p>
         </div>
         <div className="flex gap-4 flex-shrink-0">
@@ -44,14 +46,14 @@ const CookieBanner: React.FC<CookieBannerProps> = ({ onNavigate }) => {
             onClick={handleReject}
             className="px-6 py-2 border border-gray-300 text-gray-700 text-xs font-bold uppercase tracking-widest hover:border-black hover:text-black transition-colors"
           >
-            Rexeitar
+            {t.cookies.reject}
           </button>
           <button 
             onClick={handleAccept}
             className="px-6 py-2 text-white text-xs font-bold uppercase tracking-widest transition-colors"
             style={{ backgroundColor: COLORS.mossGreen }}
           >
-            Aceptar
+            {t.cookies.accept}
           </button>
         </div>
       </div>

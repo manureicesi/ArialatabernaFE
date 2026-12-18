@@ -1,14 +1,18 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {MenuItem} from '../types';
+import { translateValue, useI18n } from '../i18n/LanguageContext';
 
 interface MenuSectionProps {
   foodItems: MenuItem[];
   wineItems: MenuItem[];
   foodCategoryOrder?: Array<string>;
   wineCategoryOrder?: Array<string>;
+  /** Nome da etiqueta no idioma activo (sen tradución, o nome por defecto). */
+  categoryLabel?: (name: string) => string;
 }
 
-const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCategoryOrder = [], wineCategoryOrder = [] }) => {
+const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCategoryOrder = [], wineCategoryOrder = [], categoryLabel = (n) => n }) => {
+  const { t } = useI18n();
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [wineFilter, setWineFilter] = useState<string>('Todos');
   const wineFilterRef = useRef<HTMLDivElement | null>(null);
@@ -100,7 +104,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
                     className="ml-1 text-[10px] font-black uppercase tracking-widest"
                     style={color ? { color } : undefined}
                   >
-                    {item.wineType}
+                    {translateValue(t.menu.wineTypes, item.wineType)}
                   </span>
                 );
               })()
@@ -109,12 +113,12 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
           {type === 'wine' ? (
             <span className="text-[10px] font-bold ml-2 whitespace-nowrap text-black uppercase tracking-widest text-right">
               {wineGlass !== null && wineGlass !== undefined && (
-                <span>Copa {Number(wineGlass).toFixed(2)}€</span>
+                <span>{t.menu.glass} {Number(wineGlass).toFixed(2)}€</span>
               )}
               {wineBottle !== null && wineBottle !== undefined && (
                 <span>
                   {wineGlass !== null && wineGlass !== undefined ? ' · ' : ''}
-                  Botella {Number(wineBottle).toFixed(2)}€
+                  {t.menu.bottle} {Number(wineBottle).toFixed(2)}€
                 </span>
               )}
               {(wineGlass === null || wineGlass === undefined) && (wineBottle === null || wineBottle === undefined) && (
@@ -139,7 +143,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
            )}
            {type === 'wine' && item.grapes && (
              <p className="text-[10px] italic text-gray-600">
-               <span className="font-bold not-italic">Uvas:</span> {item.grapes}
+               <span className="font-bold not-italic">{t.menu.grapes}</span> {item.grapes}
              </p>
            )}
            <p className="text-gray-700 text-xs md:text-sm italic leading-relaxed">{item.description}</p>
@@ -161,7 +165,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
   const renderCategoryBlock = (title: string, items: MenuItem[], type: 'food' | 'wine') => (
     <div key={title} className="mb-16 last:mb-0">
       <div className="flex items-center gap-4 mb-8">
-        <h3 className="text-lg md:text-xl font-bold uppercase tracking-[0.2em] text-[#4a5d23] whitespace-nowrap">{title}</h3>
+        <h3 className="text-lg md:text-xl font-bold uppercase tracking-[0.2em] text-[#4a5d23] whitespace-nowrap">{title === 'Outros' ? t.common.other : categoryLabel(title)}</h3>
         <div className="h-[1px] bg-gray-200 flex-1"></div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-2">
@@ -205,10 +209,10 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
       {/* COCIÑA BLOCK */}
       <div className="mb-32">
         <div className="text-center mb-20 relative">
-          <h2 className="text-4xl md:text-6xl font-bold mb-4 text-black uppercase tracking-tighter">A COCIÑA</h2>
+          <h2 className="text-4xl md:text-6xl font-bold mb-4 text-black uppercase tracking-tighter">{t.menu.foodTitle}</h2>
           <div className="w-20 h-1 bg-[#4a5d23] mx-auto"></div>
-          <p className="text-black text-xs uppercase tracking-[0.4em] mt-5 font-bold">Gastronomía Galega e do Mundo</p>
-          <p className="text-gray-400 text-[10px] uppercase mt-2 font-bold tracking-widest italic">Pulsa nos pratos para velos</p>
+          <p className="text-black text-xs uppercase tracking-[0.4em] mt-5 font-bold">{t.menu.foodSubtitle}</p>
+          <p className="text-gray-400 text-[10px] uppercase mt-2 font-bold tracking-widest italic">{t.menu.foodHint}</p>
         </div>
 
         {orderedFoodCategories.map((category) => {
@@ -229,15 +233,15 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
       {/* ADEGA BLOCK */}
       <div className="mb-20">
         <div className="text-center mb-20 relative">
-          <h2 className="text-4xl md:text-6xl font-bold mb-4 text-black uppercase tracking-tighter">A ADEGA</h2>
+          <h2 className="text-4xl md:text-6xl font-bold mb-4 text-black uppercase tracking-tighter">{t.menu.wineTitle}</h2>
           <div className="w-20 h-1 bg-[#4a5d23] mx-auto"></div>
-          <p className="text-black text-xs uppercase tracking-[0.4em] mt-5 font-bold mb-10">Selección de Viticultores e D.O.</p>
+          <p className="text-black text-xs uppercase tracking-[0.4em] mt-5 font-bold mb-10">{t.menu.wineSubtitle}</p>
           
           {/* WINE FILTERS */}
           <div className="relative mb-16">
             <button
               type="button"
-              aria-label="Desprazar categorías á esquerda"
+              aria-label={t.menu.scrollLeft}
               onClick={() => wineFilterRef.current?.scrollBy({ left: -260, behavior: 'smooth' })}
               className="hidden md:flex items-center justify-center absolute left-0 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/90 border border-gray-200 text-gray-700 shadow-sm hover:bg-white"
             >
@@ -259,14 +263,14 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
                       : 'border-gray-200 text-gray-400 hover:border-black hover:text-black'
                   }`}
                 >
-                  {cat}
+                  {cat === 'Todos' ? t.common.all : cat === 'Outros' ? t.common.other : categoryLabel(cat)}
                 </button>
               ))}
             </div>
 
             <button
               type="button"
-              aria-label="Desprazar categorías á dereita"
+              aria-label={t.menu.scrollRight}
               onClick={() => wineFilterRef.current?.scrollBy({ left: 260, behavior: 'smooth' })}
               className="hidden md:flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/90 border border-gray-200 text-gray-700 shadow-sm hover:bg-white"
             >
@@ -299,14 +303,14 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
           })()
         ) : (
           <div className="py-20 text-center border border-dashed border-gray-200 text-gray-400 italic">
-            Non hai viños dispoñibles nesta categoría de momento.
+            {t.menu.noWines}
           </div>
         )}
         
         <div className="mt-24 p-12 bg-gray-50 border border-gray-200 rounded-sm text-center max-w-3xl mx-auto relative overflow-hidden">
           <div className="absolute top-0 left-0 w-1 h-full bg-[#4a5d23]"></div>
           <p className="text-gray-800 mb-6 font-serif italic text-xl md:text-2xl leading-relaxed">
-            "O viño é a única obra de arte que se pode beber."
+            {t.menu.quote}
           </p>
           <p className="text-xs uppercase tracking-[0.5em] text-[#4a5d23] font-bold">Luis Fernando Olaverri</p>
         </div>
@@ -336,7 +340,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
                 <img src={selectedItem.image} alt={selectedItem.name} className="w-full h-full object-cover" />
               </div>
               <div className="md:w-2/5 p-8 md:p-12 flex flex-col justify-center bg-white text-black">
-                <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.3em] mb-4 block">{selectedItem.category}</span>
+                <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.3em] mb-4 block">{selectedItem.category === 'Outros' ? t.common.other : categoryLabel(selectedItem.category)}</span>
                 <h3 className="text-3xl font-black mb-4 uppercase tracking-tighter leading-tight border-b border-gray-100 pb-4">{selectedItem.name}</h3>
                 <p className="text-gray-600 text-sm leading-relaxed mb-8 italic">{selectedItem.description}</p>
                 {(selectedItem.region || selectedItem.winery || selectedItem.winemaker || selectedItem.grapes) && (
@@ -349,7 +353,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
                     )}
                     {selectedItem.grapes && (
                       <div className="italic">
-                        <span className="font-bold not-italic">Uvas:</span> {selectedItem.grapes}
+                        <span className="font-bold not-italic">{t.menu.grapes}</span> {selectedItem.grapes}
                       </div>
                     )}
                   </div>
@@ -357,10 +361,10 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
                 <div className="flex justify-between items-center mt-auto pt-6 border-t border-gray-50">
                    <span className="text-2xl font-black text-black">
                      {selectedItem.glassPrice !== null && selectedItem.glassPrice !== undefined && (
-                       <span className="mr-4">Copa {Number(selectedItem.glassPrice).toFixed(2)}€</span>
+                       <span className="mr-4">{t.menu.glass} {Number(selectedItem.glassPrice).toFixed(2)}€</span>
                      )}
                      {selectedItem.bottlePrice !== null && selectedItem.bottlePrice !== undefined && (
-                       <span>Botella {Number(selectedItem.bottlePrice).toFixed(2)}€</span>
+                       <span>{t.menu.bottle} {Number(selectedItem.bottlePrice).toFixed(2)}€</span>
                      )}
                      {(selectedItem.glassPrice === null || selectedItem.glassPrice === undefined) &&
                        (selectedItem.bottlePrice === null || selectedItem.bottlePrice === undefined) && (

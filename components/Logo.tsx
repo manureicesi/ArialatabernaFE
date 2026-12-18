@@ -13,7 +13,7 @@ const Logo: React.FC<LogoProps> = ({ className }) => {
           A RIALA
         </text>
         <rect x="70" y="90" width="160" height="2" fill="#4a5d23" opacity="0.8" />
-        <text x="50%" y="130" textAnchor="middle" fill="#4a5d23" className="font-light" style={{ fontSize: '24px', letterSpacing: '0.6em' }}>
+        <text x="50%" y="130" textAnchor="middle" fill="#8aa64a" className="font-light" style={{ fontSize: '24px', letterSpacing: '0.6em' }}>
           TABERNA
         </text>
       </svg>

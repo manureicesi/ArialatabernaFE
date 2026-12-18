@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
 import { EventItem } from '../types';
+import { translateValue, useI18n } from '../i18n/LanguageContext';
 
 type UpcomingEventsSectionProps = {
   events: EventItem[];
   onEventClick?: (event: EventItem) => void;
   onSeeAll?: () => void;
+  categoryLabel?: (name: string) => string;
   title?: string;
 };
 
@@ -20,8 +22,10 @@ const UpcomingEventsSection: React.FC<UpcomingEventsSectionProps> = ({
   events,
   onEventClick,
   onSeeAll,
-  title = 'PRÓXIMOS ENCONTROS',
+  title,
+  categoryLabel,
 }) => {
+  const { t } = useI18n();
   const upcoming = useMemo(() => {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
@@ -45,7 +49,7 @@ const UpcomingEventsSection: React.FC<UpcomingEventsSectionProps> = ({
         <div className="text-center mb-14">
           <div className="w-16 h-[2px] bg-[#4a5d23] mx-auto mb-10"></div>
           <h2 className="text-xl md:text-2xl font-black uppercase tracking-[0.35em] text-black">
-            {title}
+            {title ?? t.events.upcomingTitle}
           </h2>
         </div>
 
@@ -68,8 +72,8 @@ const UpcomingEventsSection: React.FC<UpcomingEventsSectionProps> = ({
                 </div>
                 <div className="p-8">
                   <div className="flex justify-between items-center gap-6 mb-6">
-                    <span className="text-[10px] bg-white text-black px-2 py-1 uppercase font-black">
-                      {event.category}
+                    <span className="text-[10px] bg-[#4a5d23]/10 text-[#4a5d23] px-2.5 py-1 uppercase font-black tracking-widest">
+                      {categoryLabel ? categoryLabel(event.category) : translateValue(t.events.categories, event.category)}
                     </span>
                     <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-widest whitespace-nowrap">
                       {event.date}
@@ -81,7 +85,7 @@ const UpcomingEventsSection: React.FC<UpcomingEventsSectionProps> = ({
                   <p className="text-gray-500 text-sm line-clamp-2 italic">{event.description}</p>
                   <div className="mt-8 pt-6 border-t border-gray-200 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-black/50">
                     <span>{event.time}</span>
-                    <span className="text-black/60">Saber máis +</span>
+                    <span className="text-black/60">{t.common.seeMore}</span>
                   </div>
                 </div>
               </button>
@@ -95,7 +99,7 @@ const UpcomingEventsSection: React.FC<UpcomingEventsSectionProps> = ({
                 onClick={onSeeAll}
                 className="border border-gray-200 px-10 py-4 uppercase tracking-widest text-xs font-black hover:border-black hover:text-black transition-all"
               >
-                Ver axenda completa
+                {t.events.seeAll}
               </button>
             </div>
           )}
