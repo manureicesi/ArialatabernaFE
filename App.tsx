@@ -9,10 +9,13 @@ import CookieBanner from './components/CookieBanner';
 import Logo from './components/Logo';
 import UpcomingEventsSection from './components/UpcomingEventsSection';
 import MaintenancePage from './components/MaintenancePage';
+import { translateValue, useI18n } from './i18n/LanguageContext';
+import LanguageSwitcher from './components/LanguageSwitcher';
 import { Section, MenuItem, EventItem, Reservation, ProjectProposal } from './types';
 import { backendApi, BackendReservationOut } from './services/backendApi';
 
 const App: React.FC = () => {
+  const { t, locale } = useI18n();
   const [activeSection, setActiveSection] = useState<Section>(Section.HOME);
   const [reservationDetailId, setReservationDetailId] = useState<string | null>(null);
   const [reservationDetail, setReservationDetail] = useState<BackendReservationOut | null>(null);
@@ -143,7 +146,7 @@ const App: React.FC = () => {
       .catch(() => {
         if (cancelled) return;
         setReservationDetail(null);
-        setReservationDetailError('Non se puido cargar a reserva.');
+        setReservationDetailError(t.reservationDetail.loadError);
       })
       .finally(() => {
         if (cancelled) return;
@@ -382,10 +385,39 @@ const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeSection]);
 
+  // Motivos de non dispoñibilidade que envía o backend (código FULL ou texto en galego).
+  const slotReasonText = (reason?: string | null): string => {
+    const raw = String(reason ?? '').trim();
+    if (!raw) return t.reservations.errorSlot;
+    if (raw === 'FULL') return t.reservations.reasonFull;
+    if (raw.startsWith('Non se pode realizar a reserva automática')) return t.reservations.reasonStarted;
+    return raw;
+  };
+
+  // Datas e horas dos eventos no idioma activo.
+  const localizedEvents = useMemo(() => {
+    return events.map((e) => {
+      const ts = e._sortTs;
+      if (ts == null || !Number.isFinite(ts)) return e;
+      const dt = new Date(ts);
+      const timeZone = e.timezone || 'Europe/Madrid';
+      return {
+        ...e,
+        date: dt.toLocaleDateString(locale, { day: '2-digit', month: 'short', timeZone }).replace('.', '').toUpperCase(),
+        time: dt.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }),
+      };
+    });
+  }, [events, locale]);
+
   const filteredEvents = useMemo(() => {
-    if (eventFilter === 'Todos') return events;
-    return events.filter(e => e.category === eventFilter);
-  }, [events, eventFilter]);
+    if (eventFilter === 'Todos') return localizedEvents;
+    return localizedEvents.filter(e => e.category === eventFilter);
+  }, [localizedEvents, eventFilter]);
+
+  // Se cambia o idioma co detalle dun evento aberto, actualizar data/hora.
+  useEffect(() => {
+    setSelectedEvent((prev) => (prev ? localizedEvents.find((e) => e.id === prev.id) ?? prev : prev));
+  }, [localizedEvents]);
 
   // Reservation Form Logic
   const [formDate, setFormDate] = useState('');
@@ -435,26 +467,26 @@ const App: React.FC = () => {
     const selectedSlot = availabilitySlots.find(s => s.time === formTime);
     if (selectedSlot && !selectedSlot.available) {
       setFormSuccess(false);
-      setFormError(selectedSlot.reason || 'Esta hora non está dispoñible.');
+      setFormError(slotReasonText(selectedSlot.reason));
       return;
     }
 
     if (!formEmail.trim()) {
       setFormSuccess(false);
-      setFormError('O email é obrigatorio.');
+      setFormError(t.reservations.errorEmailRequired);
       return;
     }
 
     if (!/^\S+@\S+\.\S+$/.test(formEmail.trim())) {
       setFormSuccess(false);
-      setFormError('O email non é válido.');
+      setFormError(t.reservations.errorEmailInvalid);
       return;
     }
 
     const m = /^\d{4}-\d{2}-\d{2}$/.exec(formDate);
     if (!m) {
       setFormSuccess(false);
-      setFormError('A data non é válida.');
+      setFormError(t.reservations.errorDate);
       return;
     }
     const [yyyy, mm, dd] = formDate.split('-');
@@ -497,7 +529,7 @@ const App: React.FC = () => {
       }, 5000);
     } catch {
       setFormSuccess(false);
-      setFormError('Non se puido completar a reserva. Revisa os datos e téntao de novo.');
+      setFormError(t.reservations.errorGeneric);
     } finally {
       setIsSubmittingReservation(false);
     }
@@ -567,10 +599,10 @@ const App: React.FC = () => {
       type="button"
       onClick={() => navigateToSection(Section.CMR)}
       className="fixed bottom-5 left-5 z-[130] flex items-center gap-3 rounded-full bg-black/90 backdrop-blur px-5 py-3 text-[10px] font-bold uppercase tracking-[0.2em] text-white shadow-2xl border border-amber-400/40 hover:border-amber-300 transition-colors"
-      title="Ir ao CMR para desactivar o modo mantemento"
+      title={t.maintenance.previewTitle}
     >
       <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-      Modo mantemento · só ti ves a web
+      {t.maintenance.previewBadge}
     </button>
   ) : null;
 
@@ -589,16 +621,16 @@ const App: React.FC = () => {
               }}
               className="text-xs font-bold uppercase tracking-widest text-gray-500 hover:text-black transition-colors"
             >
-              Volver a reservas
+              {t.reservationDetail.back}
             </button>
 
             <div className="relative mt-6 bg-white border border-gray-200 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.25)] p-8 md:p-10">
               <div className="absolute top-0 left-0 w-full h-1 bg-[#4a5d23]"></div>
-              <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">Reserva</div>
+              <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">{t.reservationDetail.label}</div>
               <div className="mt-2 text-2xl font-black text-gray-900">{reservationDetailId}</div>
 
               {isLoadingReservationDetail && (
-                <div className="mt-6 text-gray-600 italic">Cargando reserva...</div>
+                <div className="mt-6 text-gray-600 italic">{t.reservationDetail.loading}</div>
               )}
 
               {reservationDetailError && (
@@ -609,35 +641,35 @@ const App: React.FC = () => {
                 <div className="mt-6 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="border border-gray-200 rounded p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Estado</div>
+                      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">{t.reservationDetail.status}</div>
                       <div className="mt-2">
                         <span className={`inline-block px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
                           reservationDetail.status === 'CONFIRMED' ? 'bg-[#4a5d23]/10 text-[#4a5d23]'
                             : reservationDetail.status === 'PENDING' ? 'bg-amber-100 text-amber-800'
                             : 'bg-gray-100 text-gray-600'
                         }`}>
-                          {{ PENDING: 'Pendente', CONFIRMED: 'Confirmada', CANCELLED: 'Cancelada', REJECTED: 'Rexeitada' }[reservationDetail.status] ?? reservationDetail.status}
+                          {translateValue(t.reservationDetail.statuses, reservationDetail.status)}
                         </span>
                       </div>
                     </div>
                     <div className="border border-gray-200 rounded p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Data / Hora</div>
+                      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">{t.reservationDetail.dateTime}</div>
                       <div className="mt-1 font-bold text-gray-900">
                         {reservationDetail.date} <span className="text-gray-400">|</span> {reservationDetail.time}
                       </div>
                     </div>
                     <div className="border border-gray-200 rounded p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Comensais</div>
+                      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">{t.reservationDetail.guests}</div>
                       <div className="mt-1 font-bold text-gray-900">{reservationDetail.partySize}</div>
                     </div>
                     <div className="border border-gray-200 rounded p-4">
-                      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Creada</div>
-                      <div className="mt-1 font-bold text-gray-900">{(() => { const d = new Date(reservationDetail.createdAt); return isNaN(d.getTime()) ? reservationDetail.createdAt : d.toLocaleString('gl-ES', { dateStyle: 'medium', timeStyle: 'short' }); })()}</div>
+                      <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">{t.reservationDetail.created}</div>
+                      <div className="mt-1 font-bold text-gray-900">{(() => { const d = new Date(reservationDetail.createdAt); return isNaN(d.getTime()) ? reservationDetail.createdAt : d.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }); })()}</div>
                     </div>
                   </div>
 
                   <div className="border border-gray-200 rounded p-4">
-                    <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Cliente</div>
+                    <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">{t.reservationDetail.customer}</div>
                     <div className="mt-2 text-gray-900 font-bold">{reservationDetail.customer?.name || '—'}</div>
                     <div className="mt-1 text-sm text-gray-600">
                       {reservationDetail.customer?.email || '—'}
@@ -651,13 +683,13 @@ const App: React.FC = () => {
                   </div>
 
                   <div className="border border-gray-200 rounded p-4">
-                    <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Notas</div>
+                    <div className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">{t.reservationDetail.notes}</div>
                     <div className="mt-2 text-sm text-gray-700 italic">{reservationDetail.notes || '—'}</div>
                   </div>
 
                   <div className="pt-2">
-                    <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">Cancelar reserva</div>
-                    <div className="text-sm text-gray-600">Indica o motivo da cancelación.</div>
+                    <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">{t.reservationDetail.cancelTitle}</div>
+                    <div className="text-sm text-gray-600">{t.reservationDetail.cancelHint}</div>
 
                     <form
                       className="mt-4 space-y-3"
@@ -666,7 +698,7 @@ const App: React.FC = () => {
                         if (!reservationDetailId) return;
                         if (!canCancel) return;
                         if (!cancelReason.trim()) {
-                          setCancelReservationMessage('O motivo é obrigatorio.');
+                          setCancelReservationMessage(t.reservationDetail.reasonRequired);
                           return;
                         }
                         try {
@@ -675,9 +707,9 @@ const App: React.FC = () => {
                           await backendApi.cancelReservation(reservationDetailId, cancelReason.trim());
                           const res = await backendApi.getReservation(reservationDetailId);
                           setReservationDetail(res);
-                          setCancelReservationMessage('Reserva cancelada correctamente.');
+                          setCancelReservationMessage(t.reservationDetail.cancelled);
                         } catch {
-                          setCancelReservationMessage('Non se puido cancelar a reserva.');
+                          setCancelReservationMessage(t.reservationDetail.cancelError);
                         } finally {
                           setIsCancellingReservation(false);
                         }
@@ -686,7 +718,7 @@ const App: React.FC = () => {
                       <textarea
                         value={cancelReason}
                         onChange={(e) => setCancelReason(e.target.value)}
-                        placeholder="Non podo ir"
+                        placeholder={t.reservationDetail.cancelPlaceholder}
                         className="field min-h-[120px] resize-y"
                         disabled={!canCancel || isCancellingReservation}
                       />
@@ -695,13 +727,13 @@ const App: React.FC = () => {
                         disabled={!canCancel || isCancellingReservation}
                         className="w-full bg-black text-white py-4 uppercase font-black tracking-widest hover:bg-gray-800 transition-all disabled:opacity-40"
                       >
-                        {isCancellingReservation ? 'Cancelando...' : 'Cancelar reserva'}
+                        {isCancellingReservation ? t.reservationDetail.cancelling : t.reservationDetail.cancelButton}
                       </button>
                       {cancelReservationMessage && (
                         <div className="text-sm text-gray-600">{cancelReservationMessage}</div>
                       )}
                       {!canCancel && (
-                        <div className="text-sm text-gray-500 italic">Esta reserva xa non se pode cancelar.</div>
+                        <div className="text-sm text-gray-500 italic">{t.reservationDetail.cannotCancel}</div>
                       )}
                     </form>
                   </div>
@@ -729,7 +761,7 @@ const App: React.FC = () => {
                 {isConfigResolved ? (
                   <img
                     src={homeHeroImageUrl ? homeHeroImageUrl : defaultHomeHeroImageUrl}
-                    alt="A Riala Taberna Interior"
+                    alt={t.home.heroImageAlt}
                     className="w-full h-full object-cover opacity-40 scale-105 animate-pulse-slow"
                   />
                 ) : (
@@ -739,12 +771,12 @@ const App: React.FC = () => {
                 <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(0,0,0,0.65)_100%)]"></div>
               </div>
               <div className="relative z-10 text-center px-4 max-w-6xl mx-auto flex flex-col items-center">
-                <h2 className="text-sm md:text-base uppercase tracking-[0.6em] mb-8 text-white/70 font-light animate-in slide-in-from-top duration-1000">Gastronomía · Cultura · Viños</h2>
+                <h2 className="text-sm md:text-base uppercase tracking-[0.6em] mb-8 text-white/70 font-light animate-in slide-in-from-top duration-1000">{t.home.tagline}</h2>
                 <div className="mb-14 w-full animate-in zoom-in duration-1000 delay-200">
                   <Logo className="drop-shadow-[0_10px_30px_rgba(0,0,0,0.8)] scale-110 md:scale-150" />
                 </div>
                 <p className="font-serif text-2xl md:text-4xl max-w-3xl mx-auto mb-14 text-white/90 leading-snug italic animate-in fade-in duration-1000 delay-500">
-                  “Un espazo onde o tempo se detén entre viños e conversas.”
+                  {t.home.quote}
                 </p>
                 <div className="flex flex-col md:flex-row gap-8 justify-center animate-in slide-in-from-bottom duration-1000 delay-700">
                   {isReservationsEnabled && (
@@ -752,18 +784,18 @@ const App: React.FC = () => {
                       onClick={() => navigateToSection(Section.RESERVATIONS)}
                       className="group relative overflow-hidden border-2 border-white text-white px-12 py-5 uppercase tracking-widest text-sm font-bold transition-all duration-300 hover:text-black"
                     >
-                      <span className="relative z-10">Reservar Mesa</span>
+                      <span className="relative z-10">{t.home.ctaReserve}</span>
                       <div className="absolute inset-0 bg-white translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
                     </button>
                   )}
                   <button onClick={() => navigateToSection(Section.MENU)} className="bg-[#4a5d23] hover:bg-[#5b722d] text-white px-12 py-5 uppercase tracking-widest text-sm font-bold transition-all duration-300 shadow-xl hover:shadow-[#4a5d23]/20">
-                    Descubrir a Carta
+                    {t.home.ctaMenu}
                   </button>
                 </div>
 
               </div>
               <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-3 text-white/50">
-                <span className="text-[9px] uppercase tracking-[0.5em]">Descubrir</span>
+                <span className="text-[9px] uppercase tracking-[0.5em]">{t.home.scrollCue}</span>
                 <span className="scroll-cue relative block h-12 w-px overflow-hidden bg-white/15"></span>
               </div>
             </section>
@@ -773,13 +805,13 @@ const App: React.FC = () => {
                 <div className="w-16 h-[2px] bg-[#4a5d23] mx-auto mb-12"></div>
                 <h2 className="text-4xl md:text-6xl font-black uppercase mb-10 tracking-tighter">A RIALA TABERNA</h2>
                 <p className="font-serif text-gray-700 max-w-2xl mx-auto italic text-2xl leading-relaxed mb-14">
-                  No corazón da Estrada, recuperamos a esencia das tabernas de sempre cunha ollada contemporánea. Un punto de encontro cultural onde o produto galego e os viños de autor son os protagonistas.
+                  {t.home.intro}
                 </p>
 
                 {scheduleText ? (
                   <div className="relative max-w-xl mx-auto mb-20 border border-gray-200 bg-white p-10 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.25)]">
                     <div className="absolute -top-px left-1/2 -translate-x-1/2 h-[3px] w-20 bg-[#4a5d23]"></div>
-                    <div className="text-[#4a5d23] font-bold tracking-[0.4em] text-xs uppercase mb-4">HORARIO</div>
+                    <div className="text-[#4a5d23] font-bold tracking-[0.4em] text-xs uppercase mb-4">{t.home.schedule}</div>
                     <div className="text-gray-800 text-base md:text-lg whitespace-pre-line leading-relaxed font-semibold">
                       {scheduleText.replace(/\s*\|\s*/g, '\n')}
                     </div>
@@ -788,13 +820,13 @@ const App: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-gray-200 border border-gray-200 text-left">
                   {[
-                    { n: '01', t: 'Cociña', d: 'Sabores auténticos e honestos con materia prima de proximidade.' },
-                    { n: '02', t: 'Adega', d: 'Unha viaxe polas D.O. galegas e seleccións exclusivas de viticultores.' },
-                    { n: '03', t: 'Cultura', d: 'Exposicións, música e encontros que dan vida ao noso espazo.' },
+                    { n: '01', title: t.home.pillarFoodTitle, d: t.home.pillarFoodText },
+                    { n: '02', title: t.home.pillarWineTitle, d: t.home.pillarWineText },
+                    { n: '03', title: t.home.pillarCultureTitle, d: t.home.pillarCultureText },
                   ].map((p) => (
                     <div key={p.n} className="group bg-[#fbfbfb] p-10 transition-colors duration-500 hover:bg-white">
                       <div className="font-serif italic text-4xl text-[#4a5d23]/40 mb-6 transition-colors group-hover:text-[#4a5d23]">{p.n}</div>
-                      <h3 className="text-black font-black uppercase tracking-[0.3em] text-xs mb-4">{p.t}</h3>
+                      <h3 className="text-black font-black uppercase tracking-[0.3em] text-xs mb-4">{p.title}</h3>
                       <p className="text-sm text-gray-600 leading-relaxed">{p.d}</p>
                     </div>
                   ))}
@@ -806,13 +838,13 @@ const App: React.FC = () => {
               <div className="relative max-w-5xl mx-auto text-center">
                 <div className="font-serif text-7xl leading-none text-[#8aa64a]/60 mb-4">“</div>
                 <h2 className="text-3xl md:text-5xl font-black uppercase tracking-tight leading-tight">
-                  A RIALA TABERNA NON É SÓ UN SITIO ONDE COMER OU BEBER: É UN LUGAR ONDE PASAR, QUEDAR... E VOLVER.
+                  {t.home.statement}
                 </h2>
               </div>
             </section>
 
             <UpcomingEventsSection
-              events={events}
+              events={localizedEvents}
               onEventClick={(ev) => setSelectedEvent(ev)}
               onSeeAll={() => navigateToSection(Section.EVENTS)}
             />
@@ -824,8 +856,8 @@ const App: React.FC = () => {
             <div className="max-w-7xl mx-auto">
               <div className="flex flex-col md:flex-row justify-between items-end mb-20 gap-8">
                 <div>
-                  <h2 className="text-6xl md:text-8xl font-black mb-4 uppercase tracking-tighter">AXENDA</h2>
-                  <p className="text-[#4a5d23] font-bold tracking-[0.3em] text-sm uppercase">Cultura viva na Estrada</p>
+                  <h2 className="text-6xl md:text-8xl font-black mb-4 uppercase tracking-tighter">{t.events.title}</h2>
+                  <p className="text-[#4a5d23] font-bold tracking-[0.3em] text-sm uppercase">{t.events.subtitle}</p>
                 </div>
                 <div className="flex gap-2 overflow-x-auto pb-4 no-scrollbar">
                   {['Todos', 'Concerto', 'Cata', 'Exposición', '[·] de encontro'].map(cat => (
@@ -836,7 +868,7 @@ const App: React.FC = () => {
                         eventFilter === cat ? 'bg-[#4a5d23] border-[#4a5d23] text-white' : 'border-gray-200 text-gray-500 hover:text-black hover:border-black'
                       }`}
                     >
-                      {cat}
+                      {cat === 'Todos' ? t.common.all : translateValue(t.events.categories, cat)}
                     </button>
                   ))}
                 </div>
@@ -854,14 +886,14 @@ const App: React.FC = () => {
                     </div>
                     <div className="p-8">
                       <div className="flex justify-between items-center mb-6">
-                        <span className="text-[10px] bg-[#4a5d23]/10 text-[#4a5d23] px-2.5 py-1 uppercase font-black tracking-widest">{event.category}</span>
+                        <span className="text-[10px] bg-[#4a5d23]/10 text-[#4a5d23] px-2.5 py-1 uppercase font-black tracking-widest">{translateValue(t.events.categories, event.category)}</span>
                         <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-widest">{event.date}</span>
                       </div>
                       <h3 className="text-2xl font-bold uppercase tracking-tight mb-4 group-hover:text-[#4a5d23] transition-colors">{event.title}</h3>
                       <p className="text-gray-500 text-sm line-clamp-2 italic">{event.description}</p>
                       <div className="mt-8 pt-6 border-t border-gray-200 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-black/50">
                         <span>{event.time}</span>
-                        <span className="group-hover:text-black transition-colors">Saber máis +</span>
+                        <span className="group-hover:text-black transition-colors">{t.common.seeMore}</span>
                       </div>
                     </div>
                   </div>
@@ -869,7 +901,7 @@ const App: React.FC = () => {
               </div>
               {filteredEvents.length === 0 && (
                 <div className="border border-dashed border-gray-300 py-24 text-center">
-                  <p className="font-serif italic text-2xl text-gray-500">Non hai eventos nesta categoría polo de agora.</p>
+                  <p className="font-serif italic text-2xl text-gray-500">{t.events.empty}</p>
                 </div>
               )}
             </div>
@@ -891,12 +923,12 @@ const App: React.FC = () => {
           <div className="pt-40 pb-32 px-6 bg-[#fbfbfb] min-h-screen flex items-center text-black">
              <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
                <div>
-                  <h2 className="text-6xl md:text-7xl font-black mb-8 uppercase tracking-tighter leading-none">RESERVA A TÚA <span className="text-[#4a5d23]">EXPERIENCIA</span></h2>
-                  <p className="text-xl text-gray-600 italic mb-12">Para mesas de máis de 6 persoas ou eventos privados, por favor contacta directamente por teléfono.</p>
+                  <h2 className="text-6xl md:text-7xl font-black mb-8 uppercase tracking-tighter leading-none">{t.reservations.titleStart} <span className="text-[#4a5d23]">{t.reservations.titleHighlight}</span></h2>
+                  <p className="text-xl text-gray-600 italic mb-12">{t.reservations.groupsNote}</p>
                   <div className="space-y-4 text-gray-600">
-                    <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> Tel: {contactPhone || '+34 XXX XX XX XX'}</p>
-                    <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> Mail: {contactMail || 'xxxxxxxxxx'}</p>
-                    <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> Zona dos Viños, A Estrada</p>
+                    <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> {t.reservations.phone} {contactPhone || '+34 XXX XX XX XX'}</p>
+                    <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> {t.reservations.mail}: {contactMail || 'xxxxxxxxxx'}</p>
+                    <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> {t.reservations.address}</p>
                   </div>
                </div>
               <div className="bg-white p-10 border border-gray-200 shadow-2xl relative overflow-hidden">
@@ -904,9 +936,9 @@ const App: React.FC = () => {
 
                   {!isReservationsEnabled && (
                     <div className="mb-8 border border-gray-200 bg-[#fbfbfb] p-6">
-                      <div className="text-[#4a5d23] text-xs font-bold uppercase tracking-[0.4em] mb-3">Reservas non dispoñibles</div>
+                      <div className="text-[#4a5d23] text-xs font-bold uppercase tracking-[0.4em] mb-3">{t.reservations.disabledTitle}</div>
                       <p className="text-gray-600 text-sm italic leading-relaxed">
-                        Neste momento as reservas están desactivadas. Por favor, contacta connosco por teléfono ou email.
+                        {t.reservations.disabledText}
                       </p>
                     </div>
                   )}
@@ -914,26 +946,26 @@ const App: React.FC = () => {
                   <form className="space-y-6" onSubmit={handleReservationSubmit}>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
-                          <label className="field-label">Data</label>
+                          <label className="field-label">{t.reservations.date}</label>
                           <input type="date" required value={formDate} onChange={e => setFormDate(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
                         </div>
                         <div className="space-y-2">
-                          <label className="field-label">Hora</label>
+                          <label className="field-label">{t.reservations.time}</label>
                           <select required value={formTime} onChange={(e) => {
                             const val = e.target.value;
                             setFormTime(val);
                             const slot = availabilitySlots.find((s) => s.time === val);
                             if (slot && !slot.available) {
-                              window.alert(slot.reason || 'Esta hora non está dispoñible.');
+                              window.alert(slotReasonText(slot.reason));
                             }
                           }} className="field" disabled={!isReservationsEnabled || isSubmittingReservation || !formDate || isLoadingAvailability || availabilitySlots.length === 0}>
-                              <option value="">{formDate ? (isLoadingAvailability ? 'Cargando...' : (availabilitySlots.length > 0 ? 'Escoller' : 'Non dispoñible')) : '—'}</option>
+                              <option value="">{formDate ? (isLoadingAvailability ? t.common.loading : (availabilitySlots.length > 0 ? t.reservations.choose : t.reservations.unavailable)) : '—'}</option>
                               {availabilitySlots.map(s => <option key={s.time} value={s.time}>{s.time}</option>)}
                           </select>
                           {(() => {
                             const slot = availabilitySlots.find(s => s.time === formTime);
                             if (slot && !slot.available && slot.reason) {
-                              return <div className="mt-2 text-red-600 text-xs font-bold uppercase tracking-wide">{slot.reason}</div>;
+                              return <div className="mt-2 text-red-600 text-xs font-bold uppercase tracking-wide">{slotReasonText(slot.reason)}</div>;
                             }
                             return null;
                           })()}
@@ -941,23 +973,23 @@ const App: React.FC = () => {
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
-                          <label className="field-label">Comensais</label>
+                          <label className="field-label">{t.reservations.guests}</label>
                           <input type="number" min="1" max="6" required value={formGuests} onChange={e => setFormGuests(parseInt(e.target.value))} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
                         </div>
                         <div className="space-y-2">
-                          <label className="field-label">Nome</label>
-                          <input type="text" placeholder="O teu nome" required value={formName} onChange={e => setFormName(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                          <label className="field-label">{t.reservations.name}</label>
+                          <input type="text" placeholder={t.reservations.namePlaceholder} required value={formName} onChange={e => setFormName(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
                         </div>
                       </div>
-                      <input type="email" placeholder="Correo electrónico" required value={formEmail} onChange={e => setFormEmail(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
-                      <input type="tel" placeholder="Teléfono" value={formPhone} onChange={e => setFormPhone(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
-                      <textarea placeholder="Comentarios" value={formObservations} onChange={e => setFormObservations(e.target.value)} className="field min-h-[120px] resize-y" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                      <input type="email" placeholder={t.reservations.emailPlaceholder} required value={formEmail} onChange={e => setFormEmail(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                      <input type="tel" placeholder={t.reservations.phonePlaceholder} value={formPhone} onChange={e => setFormPhone(e.target.value)} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                      <textarea placeholder={t.reservations.commentsPlaceholder} value={formObservations} onChange={e => setFormObservations(e.target.value)} className="field min-h-[120px] resize-y" disabled={!isReservationsEnabled || isSubmittingReservation} />
                       <button type="submit" className="w-full bg-[#4a5d23] text-white py-5 uppercase font-black tracking-widest hover:bg-[#5b722d] transition-all shadow-xl disabled:opacity-30 disabled:hover:bg-[#4a5d23]" disabled={!isReservationsEnabled || isSubmittingReservation}>
-                        {isSubmittingReservation ? 'Enviando...' : 'Solicitar Confirmación'}
+                        {isSubmittingReservation ? t.common.sending : t.reservations.submit}
                       </button>
                       {isSubmittingReservation && (
                         <div className="text-center text-sm text-gray-600 italic">
-                          Enviando a túa solicitude, agarda un intre...
+                          {t.reservations.submitting}
                         </div>
                       )}
                       {formError && (
@@ -966,7 +998,7 @@ const App: React.FC = () => {
                         </div>
                       )}
                   </form>
-                  {formSuccess && <p className="mt-6 border border-[#4a5d23]/30 bg-[#4a5d23]/5 text-[#4a5d23] p-4 text-center font-bold animate-in fade-in slide-in-from-top-2">Recibimos a túa solicitude. Confirmaremos por email! (Revisa o spam se non che chega)</p>}
+                  {formSuccess && <p className="mt-6 border border-[#4a5d23]/30 bg-[#4a5d23]/5 text-[#4a5d23] p-4 text-center font-bold animate-in fade-in slide-in-from-top-2">{t.reservations.success}</p>}
                </div>
              </div>
           </div>
@@ -976,9 +1008,9 @@ const App: React.FC = () => {
         
         {activeSection === Section.CAREERS && (
           <div className="pt-40 pb-32 px-6 bg-white text-black min-h-screen flex flex-col items-center justify-center text-center">
-            <h2 className="text-6xl md:text-8xl font-black uppercase mb-8 tracking-tighter">EQUIPO</h2>
-            <p className="text-2xl max-w-2xl italic text-gray-600 leading-relaxed mb-12">Buscamos persoas con paixón pola hostalería e a cultura que queiran formar parte dun proxecto diferente na Estrada.</p>
-            <a href="mailto:info@ariala.gal" className="bg-[#4a5d23] text-white px-12 py-5 uppercase font-bold tracking-widest hover:bg-[#5b722d] transition-all shadow-xl">Envíanos o teu CV</a>
+            <h2 className="text-6xl md:text-8xl font-black uppercase mb-8 tracking-tighter">{t.careers.title}</h2>
+            <p className="text-2xl max-w-2xl italic text-gray-600 leading-relaxed mb-12">{t.careers.text}</p>
+            <a href="mailto:info@ariala.gal" className="bg-[#4a5d23] text-white px-12 py-5 uppercase font-bold tracking-widest hover:bg-[#5b722d] transition-all shadow-xl">{t.careers.cta}</a>
           </div>
         )}
         
@@ -990,7 +1022,7 @@ const App: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-16 mb-20">
             <div className="md:col-span-2">
               <div className="text-white font-black text-2xl uppercase tracking-[0.15em] mb-6">A RIALA <span className="font-light text-[#8aa64a]">TABERNA</span></div>
-              <p className="font-serif max-w-sm text-lg italic leading-relaxed text-white/60">Zona dos Viños. Un espazo de encontro cultural e gastronómico no corazón da Estrada.</p>
+              <p className="font-serif max-w-sm text-lg italic leading-relaxed text-white/60">{t.footer.tagline}</p>
               {(contactPhone || (contactMail && contactMail.length > 1)) && (
                 <div className="mt-8 space-y-2 text-sm">
                   {contactPhone && <a href={`tel:${contactPhone.replace(/\s+/g, '')}`} className="block hover:text-white transition-colors">{contactPhone}</a>}
@@ -999,27 +1031,30 @@ const App: React.FC = () => {
               )}
             </div>
             <div className="space-y-4 text-sm">
-              <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">Navegación</h4>
-              <button onClick={() => navigateToSection(Section.MENU)} className="block hover:text-white transition-colors">A Carta</button>
-              <button onClick={() => navigateToSection(Section.EVENTS)} className="block hover:text-white transition-colors">Axenda</button>
-              <button onClick={() => navigateToSection(Section.RESERVATIONS)} className="block hover:text-white transition-colors">Reservas</button>
-              <button onClick={() => navigateToSection(Section.PROJECTS)} className="block hover:text-white transition-colors">Proxectos</button>
+              <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">{t.footer.navigation}</h4>
+              <button onClick={() => navigateToSection(Section.MENU)} className="block hover:text-white transition-colors">{t.nav.menu}</button>
+              <button onClick={() => navigateToSection(Section.EVENTS)} className="block hover:text-white transition-colors">{t.nav.events}</button>
+              <button onClick={() => navigateToSection(Section.RESERVATIONS)} className="block hover:text-white transition-colors">{t.nav.reservations}</button>
+              <button onClick={() => navigateToSection(Section.PROJECTS)} className="block hover:text-white transition-colors">{t.nav.projects}</button>
             </div>
             <div className="space-y-4 text-sm">
-              <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">Legal</h4>
-              <button onClick={() => navigateToSection(Section.LEGAL)} className="block hover:text-white transition-colors">Aviso Legal</button>
-              <button onClick={() => navigateToSection(Section.PRIVACY)} className="block hover:text-white transition-colors">Privacidade</button>
-              <button onClick={() => navigateToSection(Section.COOKIES)} className="block hover:text-white transition-colors">Cookies</button>
+              <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">{t.footer.legal}</h4>
+              <button onClick={() => navigateToSection(Section.LEGAL)} className="block hover:text-white transition-colors">{t.footer.legalNotice}</button>
+              <button onClick={() => navigateToSection(Section.PRIVACY)} className="block hover:text-white transition-colors">{t.footer.privacy}</button>
+              <button onClick={() => navigateToSection(Section.COOKIES)} className="block hover:text-white transition-colors">{t.footer.cookies}</button>
             </div>
           </div>
           <div className="pt-10 border-t border-white/10 text-[10px] font-bold uppercase tracking-[0.2em]">
             <div className="flex flex-col md:flex-row items-center gap-6">
               <div className="w-full md:w-auto md:flex-1 flex justify-center md:justify-start">
-                <button onClick={() => navigateToSection(Section.CMR)} className="border border-white/10 px-4 py-2 hover:border-white/40 hover:text-white transition-all">Acceso Admin</button>
+                <button onClick={() => navigateToSection(Section.CMR)} className="border border-white/10 px-4 py-2 hover:border-white/40 hover:text-white transition-all">{t.footer.admin}</button>
               </div>
-              <p className="w-full md:w-auto md:flex-1 text-center">&copy; {new Date().getFullYear()} A Riala Taberna. Todos os dereitos reservados.</p>
+              <p className="w-full md:w-auto md:flex-1 text-center">&copy; {new Date().getFullYear()} A Riala Taberna. {t.common.allRightsReserved}</p>
               <div className="w-full md:w-auto md:flex-1 flex justify-center md:justify-end">
-                <a href="https://instagram.com/arialataberna" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Instagram ↗</a>
+                <div className="flex items-center gap-8">
+                  <LanguageSwitcher tone="light" />
+                  <a href="https://instagram.com/arialataberna" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Instagram ↗</a>
+                </div>
               </div>
             </div>
           </div>
@@ -1032,10 +1067,10 @@ const App: React.FC = () => {
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/70 backdrop-blur-md" onClick={() => setSelectedEvent(null)}></div>
             <div className="relative bg-white border border-gray-200 max-w-5xl w-full max-h-[90vh] overflow-y-auto flex flex-col md:flex-row shadow-2xl animate-in zoom-in-95 duration-300">
-                <button type="button" onClick={() => setSelectedEvent(null)} aria-label="Pechar" className="absolute top-4 right-4 z-10 h-10 w-10 flex items-center justify-center bg-white/90 text-black text-xl hover:bg-black hover:text-white transition-colors">×</button>
+                <button type="button" onClick={() => setSelectedEvent(null)} aria-label={t.common.close} className="absolute top-4 right-4 z-10 h-10 w-10 flex items-center justify-center bg-white/90 text-black text-xl hover:bg-black hover:text-white transition-colors">×</button>
                 <div className="md:w-1/2 aspect-square md:aspect-auto"><img src={selectedEvent.image} alt="" className="w-full h-full object-cover grayscale" /></div>
                 <div className="md:w-1/2 p-12 flex flex-col justify-center">
-                    <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.4em] mb-4 block">{selectedEvent.category}</span>
+                    <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.4em] mb-4 block">{translateValue(t.events.categories, selectedEvent.category)}</span>
                     <h2 className="text-5xl font-black mb-8 uppercase tracking-tighter leading-none">{selectedEvent.title}</h2>
                     <div className="flex gap-8 mb-10 text-xs font-bold uppercase tracking-widest text-black/60">
                       <div className="flex items-center gap-2">
@@ -1052,7 +1087,7 @@ const App: React.FC = () => {
                       </div>
                     </div>
                     <p className="font-serif text-gray-700 mb-12 italic text-xl leading-relaxed whitespace-pre-line">{selectedEvent.description}</p>
-                    <button onClick={() => setSelectedEvent(null)} className="w-full bg-[#4a5d23] text-white py-5 uppercase font-black tracking-widest hover:bg-[#5b722d] transition-all shadow-xl">Pechar Detalle</button>
+                    <button onClick={() => setSelectedEvent(null)} className="w-full bg-[#4a5d23] text-white py-5 uppercase font-black tracking-widest hover:bg-[#5b722d] transition-all shadow-xl">{t.events.closeDetail}</button>
                 </div>
             </div>
         </div>

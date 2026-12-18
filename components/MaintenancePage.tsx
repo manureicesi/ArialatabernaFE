@@ -1,4 +1,6 @@
 import React from 'react';
+import { useI18n } from '../i18n/LanguageContext';
+import LanguageSwitcher from './LanguageSwitcher';
 
 interface MaintenancePageProps {
   message?: string | null;
@@ -8,6 +10,7 @@ interface MaintenancePageProps {
 }
 
 const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone, contactMail, onAdminAccess }) => {
+  const { t } = useI18n();
   const mail = contactMail && contactMail.includes('@') && contactMail.length > 1 ? contactMail : '';
 
   return (
@@ -16,13 +19,13 @@ const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone
 
       <main className="relative flex-1 flex items-center justify-center px-6 py-24">
         <div className="max-w-2xl text-center animate-in fade-in slide-in-from-bottom-4">
-          <div className="text-[10px] uppercase tracking-[0.6em] text-[#8aa64a] mb-10">Zona dos Viños · A Estrada</div>
+          <div className="text-[10px] uppercase tracking-[0.6em] text-[#8aa64a] mb-10">{t.maintenance.place}</div>
           <h1 className="text-5xl md:text-7xl font-black tracking-[0.12em] leading-none">A RIALA</h1>
           <div className="mx-auto my-6 h-[2px] w-24 bg-[#4a5d23]" />
           <div className="text-sm md:text-base tracking-[0.6em] text-white/60 font-light">TABERNA</div>
 
           <p className="font-serif italic text-2xl md:text-3xl text-white/85 mt-16 leading-relaxed">
-            {message?.trim() || 'Estamos a poñer a punto a taberna. Volvemos moi pronto.'}
+            {message?.trim() || t.maintenance.defaultMessage}
           </p>
 
           {(contactPhone || mail) && (
@@ -47,9 +50,12 @@ const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone
           Instagram
         </a>
         <span>&copy; {new Date().getFullYear()} A Riala Taberna</span>
-        <button type="button" onClick={onAdminAccess} className="hover:text-white transition-colors">
-          Acceso admin
-        </button>
+        <div className="flex items-center gap-6">
+          <LanguageSwitcher tone="light" />
+          <button type="button" onClick={onAdminAccess} className="hover:text-white transition-colors">
+            {t.footer.admin}
+          </button>
+        </div>
       </footer>
     </div>
   );
