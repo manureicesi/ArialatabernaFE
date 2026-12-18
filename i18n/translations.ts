@@ -222,7 +222,6 @@ const gl = {
     legalNotice: 'Aviso legal',
     privacy: 'Privacidade',
     cookies: 'Cookies',
-    admin: 'Acceso admin',
   },
   cookies: {
     title: 'Uso de cookies:',
@@ -526,7 +525,6 @@ const es: Messages = {
     legalNotice: 'Aviso legal',
     privacy: 'Privacidad',
     cookies: 'Cookies',
-    admin: 'Acceso admin',
   },
   cookies: {
     title: 'Uso de cookies:',
@@ -828,7 +826,6 @@ const en: Messages = {
     legalNotice: 'Legal notice',
     privacy: 'Privacy',
     cookies: 'Cookies',
-    admin: 'Admin access',
   },
   cookies: {
     title: 'Cookies:',

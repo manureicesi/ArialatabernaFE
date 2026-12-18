@@ -9,10 +9,9 @@ interface MaintenancePageProps {
   contactMail?: string;
   address?: string;
   mapsUrl?: string;
-  onAdminAccess: () => void;
 }
 
-const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone, contactMail, address, mapsUrl, onAdminAccess }) => {
+const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone, contactMail, address, mapsUrl }) => {
   const { t } = useI18n();
   const mail = contactMail && contactMail.includes('@') && contactMail.length > 1 ? contactMail : '';
 
@@ -57,9 +56,6 @@ const MaintenancePage: React.FC<MaintenancePageProps> = ({ message, contactPhone
         <span>&copy; {new Date().getFullYear()} A Riala Taberna</span>
         <div className="flex items-center gap-6">
           <LanguageSwitcher tone="light" />
-          <button type="button" onClick={onAdminAccess} className="hover:text-white transition-colors">
-            {t.footer.admin}
-          </button>
         </div>
       </footer>
     </div>

@@ -87,7 +87,7 @@ const App: React.FC = () => {
     if (clean === '/legal') return Section.LEGAL;
     if (clean === '/privacidade') return Section.PRIVACY;
     if (clean === '/cookies') return Section.COOKIES;
-    if (clean === '/crm' || clean === '/cmr' || clean === '/admin') return Section.CMR;
+    if (clean === '/crm' || clean === '/cmr') return Section.CMR;
     return Section.HOME;
   };
 
@@ -701,7 +701,6 @@ const App: React.FC = () => {
         contactMail={contactMail}
         address={addressText}
         mapsUrl={mapsUrl}
-        onAdminAccess={() => navigateToSection(Section.CMR)}
       />
     );
   }
@@ -1169,7 +1168,6 @@ const App: React.FC = () => {
           <div className="pt-10 border-t border-white/10 text-[10px] font-bold uppercase tracking-[0.2em]">
             <div className="flex flex-col md:flex-row items-center gap-6">
               <div className="w-full md:w-auto md:flex-1 flex justify-center md:justify-start">
-                <button onClick={() => navigateToSection(Section.CMR)} className="border border-white/10 px-4 py-2 hover:border-white/40 hover:text-white transition-all">{t.footer.admin}</button>
               </div>
               <p className="w-full md:w-auto md:flex-1 text-center">&copy; {new Date().getFullYear()} A Riala Taberna. {t.common.allRightsReserved}</p>
               <div className="w-full md:w-auto md:flex-1 flex justify-center md:justify-end">
