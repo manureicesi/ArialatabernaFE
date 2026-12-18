@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Section } from '../types';
 import { COLORS } from '../constants';
 import { useI18n } from '../i18n/LanguageContext';
+import { useNav } from '../i18n/NavConfig';
 import LanguageSwitcher from './LanguageSwitcher';
 
 interface NavbarProps {
@@ -23,15 +24,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentSection, onNavigate, isLightBack
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const navItems = [
-    { label: t.nav.home, id: Section.HOME },
-    { label: t.nav.events, id: Section.EVENTS },
-    { label: t.nav.gallery, id: Section.GALLERY },
-    { label: t.nav.menu, id: Section.MENU },
-    { label: t.nav.reservations, id: Section.RESERVATIONS },
-    { label: t.nav.projects, id: Section.PROJECTS },
-    { label: t.nav.careers, id: Section.CAREERS },
-  ];
+  const navItems = useNav().items;
 
   const isHome = currentSection === Section.HOME;
 

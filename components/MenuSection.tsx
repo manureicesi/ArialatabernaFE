@@ -7,9 +7,11 @@ interface MenuSectionProps {
   wineItems: MenuItem[];
   foodCategoryOrder?: Array<string>;
   wineCategoryOrder?: Array<string>;
+  /** Nome da etiqueta no idioma activo (sen tradución, o nome por defecto). */
+  categoryLabel?: (name: string) => string;
 }
 
-const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCategoryOrder = [], wineCategoryOrder = [] }) => {
+const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCategoryOrder = [], wineCategoryOrder = [], categoryLabel = (n) => n }) => {
   const { t } = useI18n();
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [wineFilter, setWineFilter] = useState<string>('Todos');
@@ -163,7 +165,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
   const renderCategoryBlock = (title: string, items: MenuItem[], type: 'food' | 'wine') => (
     <div key={title} className="mb-16 last:mb-0">
       <div className="flex items-center gap-4 mb-8">
-        <h3 className="text-lg md:text-xl font-bold uppercase tracking-[0.2em] text-[#4a5d23] whitespace-nowrap">{title === 'Outros' ? t.common.other : title}</h3>
+        <h3 className="text-lg md:text-xl font-bold uppercase tracking-[0.2em] text-[#4a5d23] whitespace-nowrap">{title === 'Outros' ? t.common.other : categoryLabel(title)}</h3>
         <div className="h-[1px] bg-gray-200 flex-1"></div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-2">
@@ -261,7 +263,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
                       : 'border-gray-200 text-gray-400 hover:border-black hover:text-black'
                   }`}
                 >
-                  {cat === 'Todos' ? t.common.all : cat === 'Outros' ? t.common.other : cat}
+                  {cat === 'Todos' ? t.common.all : cat === 'Outros' ? t.common.other : categoryLabel(cat)}
                 </button>
               ))}
             </div>
@@ -338,7 +340,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
                 <img src={selectedItem.image} alt={selectedItem.name} className="w-full h-full object-cover" />
               </div>
               <div className="md:w-2/5 p-8 md:p-12 flex flex-col justify-center bg-white text-black">
-                <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.3em] mb-4 block">{selectedItem.category === 'Outros' ? t.common.other : selectedItem.category}</span>
+                <span className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.3em] mb-4 block">{selectedItem.category === 'Outros' ? t.common.other : categoryLabel(selectedItem.category)}</span>
                 <h3 className="text-3xl font-black mb-4 uppercase tracking-tighter leading-tight border-b border-gray-100 pb-4">{selectedItem.name}</h3>
                 <p className="text-gray-600 text-sm leading-relaxed mb-8 italic">{selectedItem.description}</p>
                 {(selectedItem.region || selectedItem.winery || selectedItem.winemaker || selectedItem.grapes) && (

@@ -12,6 +12,7 @@ import MaintenancePage from './components/MaintenancePage';
 import { translateValue, useI18n } from './i18n/LanguageContext';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import AddressLink from './components/AddressLink';
+import { useNav } from './i18n/NavConfig';
 import GallerySection from './components/GallerySection';
 import HeroBackground from './components/HeroBackground';
 import { Section, MenuItem, EventItem, Reservation, ProjectProposal } from './types';
@@ -19,6 +20,7 @@ import { backendApi, BackendReservationOut, BackendGallery, BackendPublicPhoto, 
 
 const App: React.FC = () => {
   const { t, locale, lang } = useI18n();
+  const nav = useNav();
   const [activeSection, setActiveSection] = useState<Section>(Section.HOME);
   const [reservationDetailId, setReservationDetailId] = useState<string | null>(null);
   const [reservationDetail, setReservationDetail] = useState<BackendReservationOut | null>(null);
@@ -212,6 +214,8 @@ const App: React.FC = () => {
   const [wineMenu, setWineMenu] = useState<MenuItem[]>([]);
   const [foodCategoryOrder, setFoodCategoryOrder] = useState<Array<string>>([]);
   const [wineCategoryOrder, setWineCategoryOrder] = useState<Array<string>>([]);
+  // Nomes das etiquetas do menú noutros idiomas (o nome base, en galego, é a clave).
+  const [menuTagNames, setMenuTagNames] = useState<Record<string, { es?: string | null; en?: string | null }>>({});
   const [events, setEvents] = useState<EventItem[]>([]);
   const [eventCategories, setEventCategories] = useState<BackendEventCategory[]>([]);
   const [covers, setCovers] = useState<BackendPublicPhoto[]>([]);
@@ -344,6 +348,15 @@ const App: React.FC = () => {
     Promise.all([backendApi.getMenuCategories('cocina'), backendApi.getMenuCategories('adega')])
       .then(([cocina, vino]) => {
         if (cancelled) return;
+        const names: Record<string, { es?: string | null; en?: string | null }> = {};
+        const collect = (nodes: Array<any>) =>
+          (nodes || []).forEach((n) => {
+            if (n.subcategory) names[String(n.subcategory).trim()] = { es: n.nameEs, en: n.nameEn };
+            collect(n.children || []);
+          });
+        collect(Array.isArray(cocina) ? cocina : []);
+        collect(Array.isArray(vino) ? vino : []);
+        setMenuTagNames(names);
         setFoodCategoryOrder(Array.isArray(cocina) ? flattenCategoryOrder(cocina as any) : []);
         setWineCategoryOrder(Array.isArray(vino) ? flattenCategoryOrder(vino as any) : []);
       })
@@ -472,6 +485,19 @@ const App: React.FC = () => {
       cancelled = true;
     };
   }, [activeSection, canSeeSite, gallery]);
+
+  // Etiqueta da carta/viños no idioma activo; sen tradución, o nome por defecto.
+  const menuTagLabel = (name: string): string => {
+    const tr = menuTagNames[name];
+    if (lang === 'es' && tr?.es?.trim()) return tr.es.trim();
+    if (lang === 'en' && tr?.en?.trim()) return tr.en.trim();
+    return name;
+  };
+
+  useEffect(() => {
+    if (canSeeSite) nav.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canSeeSite]);
 
   // Nome da categoría no idioma activo: o configurado no CMR, se non o do dicionario, se non o orixinal.
   const categoryLabel = (name: string): string => {
@@ -1008,6 +1034,7 @@ const App: React.FC = () => {
               wineItems={wineMenu}
               foodCategoryOrder={foodCategoryOrder}
               wineCategoryOrder={wineCategoryOrder}
+              categoryLabel={menuTagLabel}
             />
           </div>
         )}
@@ -1128,11 +1155,9 @@ const App: React.FC = () => {
             </div>
             <div className="space-y-4 text-sm">
               <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">{t.footer.navigation}</h4>
-              <button onClick={() => navigateToSection(Section.MENU)} className="block hover:text-white transition-colors">{t.nav.menu}</button>
-              <button onClick={() => navigateToSection(Section.EVENTS)} className="block hover:text-white transition-colors">{t.nav.events}</button>
-              <button onClick={() => navigateToSection(Section.GALLERY)} className="block hover:text-white transition-colors">{t.nav.gallery}</button>
-              <button onClick={() => navigateToSection(Section.RESERVATIONS)} className="block hover:text-white transition-colors">{t.nav.reservations}</button>
-              <button onClick={() => navigateToSection(Section.PROJECTS)} className="block hover:text-white transition-colors">{t.nav.projects}</button>
+              {nav.items.filter((i) => i.id !== Section.HOME && i.id !== Section.CAREERS).map((i) => (
+                <button key={i.key} onClick={() => navigateToSection(i.id)} className="block hover:text-white transition-colors">{i.label}</button>
+              ))}
             </div>
             <div className="space-y-4 text-sm">
               <h4 className="text-white text-[10px] font-bold uppercase tracking-[0.3em] mb-6">{t.footer.legal}</h4>

@@ -105,13 +105,25 @@ export type BackendAdminMenuCategoryNode = {
   category: string;
   subcategory: string | null;
   orden: number;
+  nameEs?: string | null;
+  nameEn?: string | null;
+  itemCount?: number | null;
   children: Array<BackendAdminMenuCategoryNode>;
+};
+
+export type BackendNavItem = {
+  key: string;
+  labelGl?: string | null;
+  labelEs?: string | null;
+  labelEn?: string | null;
 };
 
 export type BackendMenuCategoryNode = {
   category: string;
   subcategory: string | null;
   orden: number;
+  nameEs?: string | null;
+  nameEn?: string | null;
   children: Array<BackendMenuCategoryNode>;
 };
 
@@ -328,6 +340,7 @@ export const backendApi = {
   getStatus: () => request<BackendSiteStatus>('/api/v1/status', 'GET'),
   getGallery: () => request<BackendGallery>('/api/v1/gallery', 'GET'),
   getCovers: () => request<Array<BackendPublicPhoto>>('/api/v1/covers', 'GET'),
+  getNav: () => request<Array<BackendNavItem>>('/api/v1/nav', 'GET'),
   getEventCategories: () => request<Array<BackendEventCategory>>('/api/v1/event-categories', 'GET'),
   session: {
     login: (auth: BasicAuth) => request<BackendSession>('/api/v1/auth/session', 'POST', undefined, auth),
@@ -459,6 +472,13 @@ export const backendApi = {
     listMenuCategories: (auth: BasicAuth) => request<Array<BackendAdminMenuCategoryNode>>('/api/v1/admin/menu/categories', 'GET', undefined, auth),
     createMenuCategory: (auth: BasicAuth, payload: { category: string; subcategory?: string | null; orden: number }) =>
       request<void>('/api/v1/admin/menu/categories', 'POST', payload, auth),
+    updateMenuCategory: (auth: BasicAuth, id: number, payload: { subcategory?: string; nameEs?: string | null; nameEn?: string | null }) =>
+      request<BackendAdminMenuCategoryNode>(`/api/v1/admin/menu/categories/${id}`, 'PUT', payload, auth),
+    reorderMenuCategories: (auth: BasicAuth, ids: number[]) =>
+      request<number[]>('/api/v1/admin/menu/categories/order', 'PUT', { ids }, auth),
+    listNav: (auth: BasicAuth) => request<Array<BackendNavItem>>('/api/v1/admin/nav', 'GET', undefined, auth),
+    updateNav: (auth: BasicAuth, items: BackendNavItem[]) =>
+      request<Array<BackendNavItem>>('/api/v1/admin/nav', 'PUT', { items }, auth),
     deleteMenuCategory: (auth: BasicAuth, id: number | string) =>
       request<void>(`/api/v1/admin/menu/categories/${encodeURIComponent(String(id))}`, 'DELETE', undefined, auth),
     upsertScheduleDay: (auth: BasicAuth, payload: { date: string; open?: boolean; note?: string }) => {

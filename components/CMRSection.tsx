@@ -4,6 +4,8 @@ import { COLORS } from '../constants';
 import { safeExternalUrl } from './AddressLink';
 import GalleryAdmin from './GalleryAdmin';
 import EventCategoriesAdmin from './EventCategoriesAdmin';
+import MenuTagsAdmin from './MenuTagsAdmin';
+import NavAdmin from './NavAdmin';
 import { ApiError, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
 interface CMRSectionProps {
@@ -170,6 +172,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       .map((it) => it.label);
   };
 
+  const [menuTagsVersion, setMenuTagsVersion] = useState(0);
   const [menuCategories, setMenuCategories] = useState<Array<BackendAdminMenuCategoryNode>>([]);
   const [isLoadingMenuCategories, setIsLoadingMenuCategories] = useState(false);
   const [newMenuCategory, setNewMenuCategory] = useState('');
@@ -472,7 +475,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       .finally(() => {
         setIsLoadingWineTypeOptions(false);
       });
-  }, [activeTab, menuType, auth]);
+  }, [activeTab, menuType, auth, menuTagsVersion]);
 
   const handleCreateMenuCategory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1314,87 +1317,12 @@ const CMRSection: React.FC<CMRSectionProps> = ({
               </table>
           </div>
 
-          <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mt-10">
-            <h3 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-4">Categorías do menú</h3>
-
-            <form onSubmit={handleCreateMenuCategory} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end mb-8">
-              <input
-                type="text"
-                placeholder="Categoría (Ex: vino / comida)"
-                required
-                value={newMenuCategory}
-                onChange={(e) => setNewMenuCategory(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <input
-                type="text"
-                placeholder="Subcategoría (opcional)"
-                value={newMenuSubcategory}
-                onChange={(e) => setNewMenuSubcategory(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <input
-                type="number"
-                placeholder="Orden"
-                required
-                value={newMenuOrden}
-                onChange={(e) => setNewMenuOrden(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <button type="submit" className="bg-gray-900 hover:bg-gray-800 text-white p-2 rounded text-sm font-bold uppercase">
-                Gardar
-              </button>
-            </form>
-
-            {isLoadingMenuCategories ? (
-              <div className="text-sm text-gray-400 italic">Cargando categorías...</div>
-            ) : menuCategories.length === 0 ? (
-              <div className="text-sm text-gray-400 italic">Non hai categorías.</div>
-            ) : (
-              <div className="space-y-3">
-                {menuCategories
-                  .slice()
-                  .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))
-                  .map((cat) => (
-                    <div key={`${cat.category}-${cat.subcategory ?? 'root'}`} className="border border-gray-100 rounded p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="text-sm font-bold text-black uppercase tracking-wider">{cat.category}</div>
-                        <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold">Orden: {cat.orden}</div>
-                      </div>
-
-                      {cat.children && cat.children.length > 0 && (
-                        <div className="mt-3 pl-4 border-l border-gray-200 space-y-2">
-                          {cat.children
-                            .slice()
-                            .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))
-                            .map((sub) => (
-                              <div key={`${sub.category}-${sub.subcategory ?? 'root'}`} className="flex items-center justify-between gap-3">
-                                <div className="text-sm text-gray-800">{sub.subcategory}</div>
-                                <div className="flex items-center gap-3">
-                                  <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold">Orden: {sub.orden}</div>
-                                  {(() => {
-                                    const subId = getMenuCategoryNodeId(sub);
-                                    return (
-                                  <button
-                                    type="button"
-                                    disabled={!subId}
-                                    onClick={() => handleDeleteMenuCategoryNode(subId as any)}
-                                    className={`text-[10px] font-bold uppercase ${subId ? 'text-red-500 hover:text-red-700' : 'text-gray-300 cursor-not-allowed'}`}
-                                  >
-                                    Borrar
-                                  </button>
-                                    );
-                                  })()}
-                                </div>
-                              </div>
-                            ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-              </div>
-            )}
-          </div>
+          {auth && (
+            <div className="mt-10 space-y-4">
+              <MenuTagsAdmin auth={auth} group="food" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
+              <MenuTagsAdmin auth={auth} group="wine" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
+            </div>
+          )}
       </div>
   );
 
@@ -2187,6 +2115,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const renderConfigManagement = () => (
     <>
     {renderSiteControls()}
+    {auth && <NavAdmin auth={auth} />}
     <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
       <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
         <div>
