@@ -33,6 +33,7 @@ const CONFIG_DESCRIPTIONS: Record<string, string> = {
   'url-google-maps': 'Ligazón de Google Maps do local. En Google Maps: Compartir → Copiar ligazón (https://maps.app.goo.gl/...). Baleira = enderezo sen ligazón.',
   'telefono-contacto': 'Teléfono de contacto que se amosa na web.',
   'mail-contacto': 'Correo electrónico de contacto que se amosa na web.',
+  'horario-cocina': 'Horario da cociña. Amósase na carta (apartado Cociña) e en Reservas. Separa as liñas con | (ex: Mar–Dom 13:30–16:00 | Ven–Sáb 20:30–23:30). Baleiro = non se amosa.',
   'horario': 'Horario da portada. Separa as liñas con | (ex: Mar–Xov 19:00–00:00 | Ven–Sáb 13:00–02:00).',
   'reserva-activa': 'true / false: activa ou desactiva o formulario de reservas.',
   'modo-mantenimiento': 'true / false: pecha a web ao público (mellor co interruptor de arriba).',

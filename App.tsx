@@ -181,6 +181,7 @@ const App: React.FC = () => {
   const [mapsUrl, setMapsUrl] = useState<string>('');
   const [contactMail, setContactMail] = useState<string>('');
   const [scheduleText, setScheduleText] = useState<string>('');
+  const [kitchenHoursText, setKitchenHoursText] = useState<string>('');
   const [homeHeroImageUrl, setHomeHeroImageUrl] = useState<string>('');
   const [isConfigResolved, setIsConfigResolved] = useState<boolean>(false);
 
@@ -269,6 +270,9 @@ const App: React.FC = () => {
         if (horario) {
           setScheduleText(String(horario.value ?? '').trim());
         }
+
+        const kitchen = items.find((it) => it.key === 'horario-cocina');
+        if (kitchen) setKitchenHoursText(String(kitchen.value ?? '').trim());
 
         const homeImg = items.find((it) => it.key === 'url-img-home');
         const homeImgTypo = items.find((it) => it.key === 'url-img-hone');
@@ -1042,6 +1046,7 @@ const App: React.FC = () => {
               foodCategoryOrder={foodCategoryOrder}
               wineCategoryOrder={wineCategoryOrder}
               categoryLabel={menuTagLabel}
+              kitchenHours={kitchenHoursText}
             />
           </div>
         )}
@@ -1059,6 +1064,12 @@ const App: React.FC = () => {
                       <p className="flex items-center gap-4"><span className="w-8 h-[1px] bg-[#4a5d23]"></span> <AddressLink address={addressText} mapsUrl={mapsUrl} className="hover:text-black" /></p>
                     )}
                   </div>
+                  {kitchenHoursText && (
+                    <div className="mt-10 border-l-2 border-[#4a5d23] pl-5" data-testid="kitchen-hours-reservations">
+                      <div className="text-[#4a5d23] text-[10px] font-bold uppercase tracking-[0.4em] mb-2">{t.menu.kitchenHours}</div>
+                      <div className="text-gray-700 whitespace-pre-line leading-relaxed font-semibold">{kitchenHoursText.replace(/\s*\|\s*/g, '\n')}</div>
+                    </div>
+                  )}
                </div>
               <div className="bg-white p-10 border border-gray-200 shadow-2xl relative overflow-hidden">
                   <div className="absolute top-0 left-0 w-full h-1 bg-[#4a5d23]"></div>

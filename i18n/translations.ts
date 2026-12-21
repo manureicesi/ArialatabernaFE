@@ -90,6 +90,7 @@ const gl = {
     } as Record<string, string>,
   },
   menu: {
+    kitchenHours: 'Horario da cociña',
     foodTitle: 'A Cociña',
     foodSubtitle: 'Gastronomía galega e do mundo',
     foodHint: 'Pulsa nos pratos para velos',
@@ -392,6 +393,7 @@ const es: Messages = {
     },
   },
   menu: {
+    kitchenHours: 'Horario de cocina',
     foodTitle: 'La Cocina',
     foodSubtitle: 'Gastronomía gallega y del mundo',
     foodHint: 'Pulsa en los platos para verlos',
@@ -692,6 +694,7 @@ const en: Messages = {
     },
   },
   menu: {
+    kitchenHours: 'Kitchen hours',
     foodTitle: 'The Kitchen',
     foodSubtitle: 'Galician and world cuisine',
     foodHint: 'Tap a dish to see it',

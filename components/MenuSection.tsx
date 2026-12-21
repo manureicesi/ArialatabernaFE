@@ -9,9 +9,11 @@ interface MenuSectionProps {
   wineCategoryOrder?: Array<string>;
   /** Nome da etiqueta no idioma activo (sen tradución, o nome por defecto). */
   categoryLabel?: (name: string) => string;
+  /** Horario de cociña (config `horario-cocina`; liñas separadas por |). */
+  kitchenHours?: string;
 }
 
-const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCategoryOrder = [], wineCategoryOrder = [], categoryLabel = (n) => n }) => {
+const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCategoryOrder = [], wineCategoryOrder = [], categoryLabel = (n) => n, kitchenHours = '' }) => {
   const { t } = useI18n();
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [wineFilter, setWineFilter] = useState<string>('Todos');
@@ -213,6 +215,12 @@ const MenuSection: React.FC<MenuSectionProps> = ({ foodItems, wineItems, foodCat
           <div className="w-20 h-1 bg-[#4a5d23] mx-auto"></div>
           <p className="text-black text-xs uppercase tracking-[0.4em] mt-5 font-bold">{t.menu.foodSubtitle}</p>
           <p className="text-gray-400 text-[10px] uppercase mt-2 font-bold tracking-widest italic">{t.menu.foodHint}</p>
+          {kitchenHours.trim() && (
+            <div className="mt-8 inline-block border border-gray-200 bg-[#fbfbfb] px-8 py-4" data-testid="kitchen-hours-menu">
+              <div className="text-[#4a5d23] text-[10px] font-bold uppercase tracking-[0.4em] mb-2">{t.menu.kitchenHours}</div>
+              <div className="text-gray-800 text-sm md:text-base whitespace-pre-line leading-relaxed font-semibold">{kitchenHours.replace(/\s*\|\s*/g, '\n')}</div>
+            </div>
+          )}
         </div>
 
         {orderedFoodCategories.map((category) => {
