@@ -805,7 +805,7 @@ const App: React.FC = () => {
             <div className="relative mt-6 bg-white border border-gray-200 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.25)] p-8 md:p-10">
               <div className="absolute top-0 left-0 w-full h-1 bg-[#4a5d23]"></div>
               <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">{t.reservationDetail.label}</div>
-              <div className="mt-2 text-2xl font-black text-gray-900">{reservationDetailId}</div>
+              <div className="mt-2 text-2xl font-black text-gray-900">{reservationDetail?.id ?? ""}</div>
 
               {isLoadingReservationDetail && (
                 <div className="mt-6 text-gray-600 italic">{t.reservationDetail.loading}</div>
