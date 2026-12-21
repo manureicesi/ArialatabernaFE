@@ -229,6 +229,8 @@ export type BackendEventPublicListResponse = {
   nextCursor?: string | null;
 };
 
+export type SiteFileInfo = { key: string; filename: string; contentType: string; sizeBytes: number; url: string; updatedAt: string };
+
 export type AnalyticsRow = { key: string; views: number; visitors: number };
 export type AnalyticsSummary = {
   days: number;
@@ -414,7 +416,15 @@ export const backendApi = {
   }) =>
     request<{ id: string; status: 'RECEIVED' }>('/api/v1/contacts/projects', 'POST', payload),
 
+  getSiteFiles: () => request<Array<SiteFileInfo>>('/api/v1/site-files', 'GET'),
+
   admin: {
+    uploadSiteFile: (auth: BasicAuth, key: string, file: Blob, filename: string) => {
+      const form = new FormData();
+      form.append('file', file, filename);
+      return request<SiteFileInfo>(`/api/v1/admin/site-files/${encodeURIComponent(key)}`, 'POST', form, auth);
+    },
+    deleteSiteFile: (auth: BasicAuth, key: string) => request<void>(`/api/v1/admin/site-files/${encodeURIComponent(key)}`, 'DELETE', undefined, auth),
     analyticsSummary: (auth: BasicAuth, days: number) =>
       request<AnalyticsSummary>(`/api/v1/admin/analytics/summary?days=${days}`, 'GET', undefined, auth),
     listPhotos: (auth: BasicAuth) => request<Array<BackendPhoto>>('/api/v1/admin/photos', 'GET', undefined, auth),

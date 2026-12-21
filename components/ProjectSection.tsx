@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { backendApi, SiteFileInfo } from '../services/backendApi';
 import { ProjectProposal } from '../types';
 import { useI18n } from '../i18n/LanguageContext';
 
@@ -8,6 +9,20 @@ interface ProjectSectionProps {
 
 const ProjectSection: React.FC<ProjectSectionProps> = ({ onSubmit }) => {
   const { t } = useI18n();
+  const [rider, setRider] = useState<SiteFileInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    backendApi
+      .getSiteFiles()
+      .then((files) => {
+        if (!cancelled) setRider(files.find((f) => f.key === 'rider-tecnico') ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -90,6 +105,26 @@ const ProjectSection: React.FC<ProjectSectionProps> = ({ onSubmit }) => {
                 {t.projects.intro}
             </p>
         </div>
+
+        {rider && (
+          <div className="mb-12 flex flex-col items-center gap-4 rounded-sm border border-gray-200 bg-white p-6 text-center shadow-sm sm:flex-row sm:text-left" data-testid="rider-box">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#4a5d23]/10 text-[#4a5d23]">
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3M5 20h14a2 2 0 002-2V8l-6-6H5a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+            </div>
+            <div className="flex-1">
+              <h3 className="text-sm font-bold uppercase tracking-widest">{t.projects.riderTitle}</h3>
+              <p className="mt-1 text-sm text-gray-600">{t.projects.riderHint}</p>
+            </div>
+            <a
+              href={rider.url}
+              download={rider.filename}
+              className="shrink-0 rounded-sm bg-[#4a5d23] px-6 py-3 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-[#3a4a1b]"
+              data-testid="rider-download"
+            >
+              {t.projects.riderDownload} · {rider.contentType === 'application/pdf' ? 'PDF' : rider.contentType === 'image/png' ? 'PNG' : 'JPG'} · {rider.sizeBytes >= 1048576 ? (rider.sizeBytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(rider.sizeBytes / 1024)) + ' KB'}
+            </a>
+          </div>
+        )}
 
         {!isSubmitted ? (
             <form onSubmit={handleSubmit} className="bg-white p-8 md:p-12 rounded-sm border border-gray-200 space-y-8 shadow-2xl">

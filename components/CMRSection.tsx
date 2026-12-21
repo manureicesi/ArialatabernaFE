@@ -9,6 +9,7 @@ import NavAdmin from './NavAdmin';
 import ScheduleEditor from './ScheduleEditor';
 import SiteIconAdmin from './SiteIconAdmin';
 import AnalyticsAdmin from './AnalyticsAdmin';
+import SiteFileAdmin from './SiteFileAdmin';
 import GalleryPicker from './GalleryPicker';
 import { prepareImageForUpload } from '../services/imageUpload';
 import { ApiError, apiErrorMessage, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
@@ -2227,6 +2228,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       </div>
     )}
     {auth && <SiteIconAdmin auth={auth} />}
+    {auth && <SiteFileAdmin auth={auth} />}
     {auth && <NavAdmin auth={auth} />}
     <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
       <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">

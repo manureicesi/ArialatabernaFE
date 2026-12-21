@@ -183,6 +183,9 @@ const gl = {
     title: 'Envía o teu proxecto',
     intro:
       'Buscas un espazo único para desenvolver o teu proxecto? Convidámoste a que nos envíes a túa proposta. Na Riala Taberna apoiamos a cultura e a creatividade local.',
+    riderTitle: 'Rider técnico',
+    riderHint: 'Descarga a ficha técnica con todo o que necesitas saber do espazo (son, luces, escenario).',
+    riderDownload: 'Descargar',
     name: 'Nome e apelidos *',
     email: 'Correo electrónico *',
     phone: 'Teléfono *',
@@ -486,6 +489,9 @@ const es: Messages = {
     title: 'Envía tu proyecto',
     intro:
       '¿Buscas un espacio único para desarrollar tu proyecto? Te invitamos a que nos envíes tu propuesta. En A Riala Taberna apoyamos la cultura y la creatividad local.',
+    riderTitle: 'Rider técnico',
+    riderHint: 'Descarga la ficha técnica con todo lo que necesitas saber del espacio (sonido, luces, escenario).',
+    riderDownload: 'Descargar',
     name: 'Nombre y apellidos *',
     email: 'Correo electrónico *',
     phone: 'Teléfono *',
@@ -787,6 +793,9 @@ const en: Messages = {
     title: 'Send us your project',
     intro:
       'Looking for a unique space to develop your project? We invite you to send us your proposal. At A Riala Taberna we support local culture and creativity.',
+    riderTitle: 'Technical rider',
+    riderHint: 'Download the technical sheet with everything you need to know about the space (sound, lights, stage).',
+    riderDownload: 'Download',
     name: 'Full name *',
     email: 'Email *',
     phone: 'Phone *',
