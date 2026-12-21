@@ -7,6 +7,7 @@ import EventCategoriesAdmin from './EventCategoriesAdmin';
 import MenuTagsAdmin from './MenuTagsAdmin';
 import NavAdmin from './NavAdmin';
 import ScheduleEditor from './ScheduleEditor';
+import GalleryPicker from './GalleryPicker';
 import { prepareImageForUpload } from '../services/imageUpload';
 import { ApiError, apiErrorMessage, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
@@ -177,6 +178,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const [menuTagsVersion, setMenuTagsVersion] = useState(0);
   const [isUploadingMenuImage, setIsUploadingMenuImage] = useState(false);
+  const [showGalleryPicker, setShowGalleryPicker] = useState(false);
   const [menuCategories, setMenuCategories] = useState<Array<BackendAdminMenuCategoryNode>>([]);
   const [isLoadingMenuCategories, setIsLoadingMenuCategories] = useState(false);
   const [newMenuCategory, setNewMenuCategory] = useState('');
@@ -203,6 +205,14 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const [eventCategoryNames, setEventCategoryNames] = useState<string[]>([
     'Exposición', 'Zona dos viños', 'Cata', '[·] de encontro', 'Concerto', 'Arte escénica', 'Humor', 'Palabra dita e escrita',
   ]);
+
+  // Buscador da pestana Reservas (por defecto: as próximas, como sempre).
+  const [resQuery, setResQuery] = useState('');
+  const [resStatus, setResStatus] = useState('');
+  const [resScope, setResScope] = useState<'upcoming' | 'past' | 'all'>('upcoming');
+  const [resFrom, setResFrom] = useState('');
+  const [resTo, setResTo] = useState('');
+  const [resLimit, setResLimit] = useState(200);
 
   const mappedAdminReservations = useMemo<Array<Reservation>>(() => {
     return (adminReservations || []).map((r) => {
@@ -236,7 +246,15 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     setIsLoadingAdminReservations(true);
     setAdminReservationsMessage('');
     try {
-      const items = await backendApi.admin.listReservations(nextAuth, 100, 0);
+      const searching = activeTab === 'reservations';
+      const items = await backendApi.admin.listReservations(
+        nextAuth,
+        searching ? resLimit : 100,
+        0,
+        searching
+          ? { q: resQuery, status: resStatus, scope: resScope, dateFrom: resFrom, dateTo: resTo, order: resScope === 'upcoming' && !resFrom && !resTo ? 'asc' : 'desc' }
+          : undefined
+      );
       setAdminReservations(Array.isArray(items) ? items : []);
     } catch {
       setAdminReservations([]);
@@ -245,6 +263,14 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       setIsLoadingAdminReservations(false);
     }
   };
+
+  // Ao cambiar o buscador recárgase (o texto con pequena espera para non lanzar unha petición por tecla).
+  useEffect(() => {
+    if (!auth || activeTab !== 'reservations') return;
+    const timer = window.setTimeout(() => refreshAdminReservations(auth), resQuery ? 350 : 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resQuery, resStatus, resScope, resFrom, resTo, resLimit]);
 
   const refreshAvailabilityRange = async () => {
     setIsLoadingAvailabilityRange(true);
@@ -1089,6 +1115,16 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const renderMenuManagement = () => (
       <div>
+          {auth && showGalleryPicker && (
+            <GalleryPicker
+              auth={auth}
+              onClose={() => setShowGalleryPicker(false)}
+              onPick={(photo) => {
+                setNewItemImage(photo.url);
+                setShowGalleryPicker(false);
+              }}
+            />
+          )}
           {auth && (
             <div className="mb-8 space-y-4">
               <MenuTagsAdmin auth={auth} group="food" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
@@ -1207,12 +1243,20 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   {/* Image Upload for Menu Item */}
                   <div className="flex flex-col gap-1 w-full">
                     <label className="text-[10px] uppercase font-bold text-gray-400">Foto do Prato/Botella</label>
-                    <input 
-                      type="file" 
-                      accept="image/*" 
-                      onChange={handleMenuImageUpload} 
-                      className="border p-1.5 rounded text-xs w-full text-black file:mr-4 file:py-1 file:px-2 file:rounded-sm file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" 
-                    />
+                    <div className="flex flex-wrap gap-2">
+                      {/* No móbil, "capture" abre directamente a cámara traseira */}
+                      <label className="cursor-pointer rounded border border-[#4a5d23] px-3 py-2 text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:bg-[#4a5d23] hover:text-white transition-colors">
+                        📷 Sacar foto
+                        <input type="file" accept="image/*" capture="environment" onChange={handleMenuImageUpload} className="hidden" data-testid="menu-image-camera" />
+                      </label>
+                      <button type="button" onClick={() => setShowGalleryPicker(true)} className="rounded border border-[#4a5d23] px-3 py-2 text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:bg-[#4a5d23] hover:text-white transition-colors" data-testid="menu-image-gallery">
+                        🖼 Elixir da galería
+                      </button>
+                      <label className="cursor-pointer rounded border border-gray-300 px-3 py-2 text-[11px] font-bold uppercase tracking-widest text-gray-600 hover:border-black transition-colors">
+                        Subir ficheiro
+                        <input type="file" accept="image/*" onChange={handleMenuImageUpload} className="hidden" data-testid="menu-image-file" />
+                      </label>
+                    </div>
                     {isUploadingMenuImage && <div className="text-[10px] uppercase font-bold text-gray-400 mt-1">Subindo imaxe...</div>}
                     {newItemImage && (
                       <div className="mt-2 flex items-center gap-2">
@@ -1630,6 +1674,60 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const renderReservationsTable = () => (
     <div className="space-y-4">
+      {activeTab === 'reservations' && (
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-3" data-testid="reservation-search">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={resQuery}
+              onChange={(e) => { setResQuery(e.target.value); setResLimit(200); }}
+              placeholder="Buscar por nome, teléfono, correo, observacións ou código"
+              aria-label="Buscar reservas"
+              className="flex-1 min-w-[14rem] border border-gray-200 rounded p-2 text-sm text-black"
+            />
+            <select value={resStatus} onChange={(e) => setResStatus(e.target.value)} aria-label="Estado" className="border border-gray-200 rounded p-2 text-sm text-black bg-white">
+              <option value="">Todos os estados</option>
+              <option value="PENDING">Pendentes</option>
+              <option value="CONFIRMED">Confirmadas</option>
+              <option value="CANCELLED">Canceladas</option>
+              <option value="REJECTED">Rexeitadas</option>
+            </select>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {([['upcoming', 'Próximas'], ['past', 'Pasadas'], ['all', 'Todas']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={resScope === value && !resFrom && !resTo}
+                onClick={() => { setResScope(value); setResFrom(''); setResTo(''); setResLimit(200); }}
+                className={`px-4 py-1.5 rounded-full border text-[11px] font-bold uppercase tracking-widest transition-colors ${
+                  resScope === value && !resFrom && !resTo ? 'bg-[#4a5d23] border-[#4a5d23] text-white' : 'border-gray-200 text-gray-500 hover:border-gray-400'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <span className="mx-1 text-gray-300">|</span>
+            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-gray-500">
+              Dende
+              <input type="date" value={resFrom} onChange={(e) => { setResFrom(e.target.value); setResLimit(200); }} className="border border-gray-200 rounded p-1.5 text-sm font-normal normal-case tracking-normal text-black" />
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-gray-500">
+              Ata
+              <input type="date" value={resTo} onChange={(e) => { setResTo(e.target.value); setResLimit(200); }} className="border border-gray-200 rounded p-1.5 text-sm font-normal normal-case tracking-normal text-black" />
+            </label>
+            {(resQuery || resStatus || resFrom || resTo || resScope !== 'upcoming') && (
+              <button type="button" onClick={() => { setResQuery(''); setResStatus(''); setResScope('upcoming'); setResFrom(''); setResTo(''); setResLimit(200); }} className="ml-auto text-[11px] font-bold uppercase tracking-widest text-gray-500 hover:text-black">
+                Limpar
+              </button>
+            )}
+          </div>
+          <div className="text-[11px] text-gray-400" data-testid="reservation-count">
+            {isLoadingAdminReservations ? 'Buscando...' : `${reservationsForUi.length} reserva(s)`}
+            {resScope !== 'upcoming' || resFrom || resTo ? ' · incluídas as pasadas' : ' · só as de hoxe en diante (usa «Pasadas» ou «Todas» para ver as anteriores)'}
+          </div>
+        </div>
+      )}
       <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -1645,8 +1743,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {reservationsForUi.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map((res) => (
-                <tr key={res.id} className="hover:bg-gray-50 transition-colors">
+              {(activeTab === 'reservations' ? reservationsForUi : reservationsForUi.slice().sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())).map((res) => (
+                <tr key={res.id} className={`hover:bg-gray-50 transition-colors ${res.date < today ? 'opacity-70' : ''}`}>
                   <td className="px-6 py-4"><span className={`px-2 py-1 rounded-full text-[10px] uppercase font-bold tracking-wider ${res.status === 'confirmed' ? 'bg-green-100 text-green-800' : res.status === 'cancelled' ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800'}`}>{res.status === 'pending' ? 'Pendente' : res.status === 'confirmed' ? 'Confirmada' : 'Cancelada'}</span></td>
                   <td className="px-6 py-4 text-gray-900 font-medium whitespace-nowrap">{res.date} <span className="text-gray-400">|</span> {res.time}</td>
                   <td className="px-6 py-4 text-gray-900 font-bold">{res.name}</td>
@@ -1715,11 +1813,18 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   </td>
                 </tr>
               ))}
-              {reservationsForUi.length === 0 && <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-400 italic">Non hai reservas rexistradas.</td></tr>}
+              {reservationsForUi.length === 0 && <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-400 italic">{activeTab === 'reservations' ? 'Non hai reservas con ese filtro.' : 'Non hai reservas rexistradas.'}</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
+      {activeTab === 'reservations' && auth && reservationsForUi.length >= resLimit && (
+        <div className="text-center">
+          <button type="button" onClick={() => setResLimit((n) => n + 200)} className="px-5 py-2 rounded border border-gray-300 text-xs font-bold uppercase tracking-widest text-gray-600 hover:border-black">
+            Cargar máis
+          </button>
+        </div>
+      )}
 
       {activeTab === 'reservations' && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">

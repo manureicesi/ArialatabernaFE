@@ -250,6 +250,18 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
     }
   };
 
+  // Carpeta que se abre por defecto na galería pública (só unha; sen ela abre "Todas").
+  const toggleFolderDefault = async (folder: BackendPhotoFolder) => {
+    setError('');
+    try {
+      const updated = await backendApi.admin.updatePhotoFolder(auth, folder.id, { isDefault: !folder.isDefault });
+      setFolders((prev) => prev.map((f) => ({ ...f, isDefault: f.id === folder.id ? !!updated.isDefault : updated.isDefault ? false : f.isDefault })));
+      setNotice(updated.isDefault ? `"${folder.name}" abrirase por defecto na galería.` : 'A galería abrirá en "Todas as fotos".');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Non se puido cambiar a carpeta por defecto.'));
+    }
+  };
+
   const deleteFolder = async (folder: BackendPhotoFolder) => {
     const n = countsByFolder.get(folder.id) ?? 0;
     const extra = n ? ` As ${n} foto(s) non se borran: pasan a "Sen carpeta".` : '';
@@ -451,17 +463,31 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
                 onClick: () => setView(f.id),
                 drop: folderDropProps(f.id, String(f.id)),
                 extra: (
-                  <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+                  <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => toggleFolderDefault(f)}
+                      title={f.isDefault ? 'Carpeta por defecto da galería (clic para quitar)' : 'Abrir esta carpeta por defecto na galería'}
+                      aria-label={f.isDefault ? 'Quitar carpeta por defecto' : 'Poñer como carpeta por defecto'}
+                      aria-pressed={!!f.isDefault}
+                      data-testid={`folder-default-${f.id}`}
+                      className={`px-1 text-sm ${f.isDefault ? 'text-amber-500' : 'text-gray-400 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100'}`}
+                    >
+                      {f.isDefault ? '★' : '☆'}
+                    </button>
+                    <span className="flex items-center gap-1 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button type="button" onClick={() => toggleFolderPublic(f)} title={f.isPublic ? 'Visible na galería pública (clic para ocultar)' : 'Oculta na galería pública (clic para amosar)'} aria-label="Cambiar visibilidade" className="px-1 text-xs">
                       {f.isPublic ? '👁' : '🚫'}
                     </button>
                     <button type="button" onClick={() => renameFolder(f)} title="Renomear" aria-label="Renomear carpeta" className="px-1 text-xs">✎</button>
                     <button type="button" onClick={() => deleteFolder(f)} title="Borrar carpeta" aria-label="Borrar carpeta" className="px-1 text-xs">🗑</button>
+                    </span>
                   </span>
                 ),
               })
             )}
           </div>
+          <p className="px-2 pt-3 text-[11px] text-gray-400">★ = carpeta que se abre por defecto na galería pública (sen ela, abre «Todas»).</p>
           {folders.some((f) => !f.isPublic) && (
             <p className="px-2 pt-3 text-[11px] text-gray-400">🚫 = carpeta oculta: as súas fotos non saen na galería pública.</p>
           )}

@@ -308,13 +308,15 @@ export type BackendPhoto = {
   createdAt: string;
 };
 
-export type BackendPhotoFolder = { id: number; name: string; position: number; isPublic: boolean; count: number };
+export type BackendPhotoFolder = { id: number; name: string; position: number; isPublic: boolean; isDefault?: boolean; count: number };
 
 export type BackendPublicPhoto = { id: string; folderId: number | null; width: number; height: number; url: string; thumbUrl: string };
 
 export type BackendGallery = {
   folders: Array<{ id: number; name: string; count: number }>;
   photos: Array<BackendPublicPhoto>;
+  /** Carpeta que se abre por defecto (null = todas as fotos). */
+  defaultFolderId?: number | null;
 };
 
 export type BackendEventCategory = {
@@ -416,7 +418,7 @@ export const backendApi = {
     listPhotoFolders: (auth: BasicAuth) => request<Array<BackendPhotoFolder>>('/api/v1/admin/photo-folders', 'GET', undefined, auth),
     createPhotoFolder: (auth: BasicAuth, name: string, isPublic = true) =>
       request<BackendPhotoFolder>('/api/v1/admin/photo-folders', 'POST', { name, isPublic }, auth),
-    updatePhotoFolder: (auth: BasicAuth, id: number, payload: { name?: string; isPublic?: boolean }) =>
+    updatePhotoFolder: (auth: BasicAuth, id: number, payload: { name?: string; isPublic?: boolean; isDefault?: boolean }) =>
       request<BackendPhotoFolder>(`/api/v1/admin/photo-folders/${id}`, 'PUT', payload, auth),
     deletePhotoFolder: (auth: BasicAuth, id: number) => request<void>(`/api/v1/admin/photo-folders/${id}`, 'DELETE', undefined, auth),
     listEventCategories: (auth: BasicAuth) =>
@@ -509,13 +511,21 @@ export const backendApi = {
       return request<void>(`/api/v1/admin/schedule/windows?${qs.toString()}`, 'DELETE', undefined, auth);
     },
 
-    listReservations: (auth: BasicAuth, limit = 100, offset = 0) =>
-      request<Array<BackendAdminReservationItem>>(
-        `/api/v1/admin/reservations?limit=${encodeURIComponent(String(limit))}&offset=${encodeURIComponent(String(offset))}`,
-        'GET',
-        undefined,
-        auth
-      ),
+    listReservations: (
+      auth: BasicAuth,
+      limit = 100,
+      offset = 0,
+      filters?: { q?: string; status?: string; scope?: 'upcoming' | 'past' | 'all'; dateFrom?: string; dateTo?: string; order?: 'asc' | 'desc' }
+    ) => {
+      const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+      if (filters?.q?.trim()) qs.set('q', filters.q.trim());
+      if (filters?.status) qs.set('status', filters.status);
+      if (filters?.scope) qs.set('scope', filters.scope);
+      if (filters?.dateFrom) qs.set('date_from', filters.dateFrom);
+      if (filters?.dateTo) qs.set('date_to', filters.dateTo);
+      if (filters?.order) qs.set('order', filters.order);
+      return request<Array<BackendAdminReservationItem>>(`/api/v1/admin/reservations?${qs.toString()}`, 'GET', undefined, auth);
+    },
     confirmReservation: (auth: BasicAuth, id: string) =>
       request<BackendAdminReservationItem>(
         `/api/v1/admin/reservations/${encodeURIComponent(id)}/confirm`,

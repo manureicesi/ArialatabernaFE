@@ -129,6 +129,7 @@ const Lightbox: React.FC<{
 const GallerySection: React.FC<GallerySectionProps> = ({ gallery, isLoading }) => {
   const { t } = useI18n();
   const [folder, setFolder] = useState<string>(ALL);
+  const appliedDefault = useRef(false);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   const photos = useMemo(() => {
@@ -136,6 +137,15 @@ const GallerySection: React.FC<GallerySectionProps> = ({ gallery, isLoading }) =
     if (folder === ALL) return gallery.photos;
     return gallery.photos.filter((p) => String(p.folderId) === folder);
   }, [gallery, folder]);
+
+  // Primeira vez que chega a galería: abrir a carpeta por defecto configurada no CRM (se hai).
+  useEffect(() => {
+    if (!gallery || appliedDefault.current) return;
+    appliedDefault.current = true;
+    if (gallery.defaultFolderId != null && gallery.folders.some((f) => f.id === gallery.defaultFolderId)) {
+      setFolder(String(gallery.defaultFolderId));
+    }
+  }, [gallery]);
 
   // Se a carpeta escollida desaparece (ou queda baleira), volver a "Todas".
   useEffect(() => {
