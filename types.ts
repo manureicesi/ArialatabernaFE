@@ -2,6 +2,7 @@
 export enum Section {
   HOME = 'home',
   EVENTS = 'events',
+  GALLERY = 'gallery',
   MENU = 'menu',
   RESERVATIONS = 'reservations',
   PROJECTS = 'projects', 
@@ -31,7 +32,8 @@ export interface MenuItem {
   wineType?: string;
 }
 
-export type EventCategory = 'Exposición' | 'Zona dos viños' | 'Cata' | '[·] de encontro' | 'Concerto' | 'Arte escénica' | 'Humor' | 'Palabra dita e escrita';
+/** As categorías xestiónanse no CRM (táboa event_categories), polo que xa non son unha lista fixa. */
+export type EventCategory = string;
 
 export interface EventItem {
   id: string;

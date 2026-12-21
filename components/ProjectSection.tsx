@@ -1,11 +1,28 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { backendApi, SiteFileInfo } from '../services/backendApi';
 import { ProjectProposal } from '../types';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface ProjectSectionProps {
   onSubmit: (proposal: ProjectProposal) => void;
 }
 
 const ProjectSection: React.FC<ProjectSectionProps> = ({ onSubmit }) => {
+  const { t } = useI18n();
+  const [rider, setRider] = useState<SiteFileInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    backendApi
+      .getSiteFiles()
+      .then((files) => {
+        if (!cancelled) setRider(files.find((f) => f.key === 'rider-tecnico') ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -82,70 +99,89 @@ const ProjectSection: React.FC<ProjectSectionProps> = ({ onSubmit }) => {
   return (
     <div className="max-w-4xl mx-auto text-black">
         <div className="text-center mb-16 relative">
-            <h2 className="text-4xl md:text-5xl font-bold mb-4">ENVÍA O TEU PROXECTO</h2>
+            <h2 className="text-4xl md:text-5xl font-bold mb-4 uppercase">{t.projects.title}</h2>
             <div className="w-24 h-1 bg-[#4a5d23] mx-auto mb-6"></div>
             <p className="text-gray-600 text-lg max-w-2xl mx-auto">
-                Buscas un espazo único para desenvolver o teu proxecto? Convidámoste a que nos envíes a túa proposta.
-                Na Riala Taberna apoiamos a cultura e a creatividade local.
+                {t.projects.intro}
             </p>
         </div>
+
+        {rider && (
+          <div className="mb-12 flex flex-col items-center gap-4 rounded-sm border border-gray-200 bg-white p-6 text-center shadow-sm sm:flex-row sm:text-left" data-testid="rider-box">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#4a5d23]/10 text-[#4a5d23]">
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3M5 20h14a2 2 0 002-2V8l-6-6H5a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+            </div>
+            <div className="flex-1">
+              <h3 className="text-sm font-bold uppercase tracking-widest">{t.projects.riderTitle}</h3>
+              <p className="mt-1 text-sm text-gray-600">{t.projects.riderHint}</p>
+            </div>
+            <a
+              href={rider.url}
+              download={rider.filename}
+              className="shrink-0 rounded-sm bg-[#4a5d23] px-6 py-3 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-[#3a4a1b]"
+              data-testid="rider-download"
+            >
+              {t.projects.riderDownload} · {rider.contentType === 'application/pdf' ? 'PDF' : rider.contentType === 'image/png' ? 'PNG' : 'JPG'} · {rider.sizeBytes >= 1048576 ? (rider.sizeBytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(rider.sizeBytes / 1024)) + ' KB'}
+            </a>
+          </div>
+        )}
 
         {!isSubmitted ? (
             <form onSubmit={handleSubmit} className="bg-white p-8 md:p-12 rounded-sm border border-gray-200 space-y-8 shadow-2xl">
                 {/* Personal Info */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">Nome e Apelidos *</label>
+                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.name}</label>
                         <input type="text" name="name" required value={formData.name} onChange={handleChange} className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors" />
                     </div>
                     <div>
-                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">E-mail *</label>
+                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.email}</label>
                         <input type="email" name="email" required value={formData.email} onChange={handleChange} className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors" />
                     </div>
                     <div>
-                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">Teléfono *</label>
+                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.phone}</label>
                         <input type="tel" name="phone" required value={formData.phone} onChange={handleChange} className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors" />
                     </div>
                     <div>
-                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">Redes Sociais do Proxecto</label>
-                        <input type="text" name="socials" value={formData.socials} onChange={handleChange} placeholder="@instagram, web..." className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors" />
+                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.socials}</label>
+                        <input type="text" name="socials" value={formData.socials} onChange={handleChange} placeholder={t.projects.socialsPlaceholder} className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors" />
                     </div>
                 </div>
 
                 {/* Project Details */}
                 <div className="border-t border-gray-200 pt-8">
-                    <h3 className="text-xl font-bold mb-6 text-[#4a5d23]">DETALLES DO PROXECTO</h3>
+                    <h3 className="text-xl font-bold mb-6 text-[#4a5d23] uppercase">{t.projects.detailsTitle}</h3>
                     
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                          <div className="md:col-span-2">
-                            <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">Título do proxecto *</label>
+                            <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.projectTitle}</label>
                             <input type="text" name="title" required value={formData.title} onChange={handleChange} className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors" />
                         </div>
                         <div className="md:col-span-2">
-                            <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">En que disciplina se enmarca? *</label>
+                            <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.discipline}</label>
                             <select name="discipline" required value={formData.discipline} onChange={handleChange} className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors">
-                                <option value="">Selecciona unha opción</option>
-                                <option value="musica">Música / Concertos</option>
-                                <option value="arte">Arte / Exposición</option>
-                                <option value="literatura">Literatura / Poesía</option>
-                                <option value="gastronomia">Gastronomía / Cata</option>
-                                <option value="outros">Outros</option>
+                                <option value="">{t.projects.disciplineChoose}</option>
+                                <option value="musica">{t.projects.disciplines.musica}</option>
+                                <option value="arte">{t.projects.disciplines.arte}</option>
+                                <option value="literatura">{t.projects.disciplines.literatura}</option>
+                                <option value="gastronomia">{t.projects.disciplines.gastronomia}</option>
+                                <option value="outros">{t.projects.disciplines.outros}</option>
                             </select>
                         </div>
                     </div>
 
                     <div className="mb-6">
-                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">Cóntanos brevemente en que consiste (aprox. 10 liñas) *</label>
+                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.description}</label>
                         <textarea name="description" required rows={6} value={formData.description} onChange={handleChange} className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors" />
                     </div>
 
                     <div className="mb-6">
-                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">Fálanos de ti (persoa/entidade organizadora) *</label>
+                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.bio}</label>
                         <textarea name="bio" required rows={4} value={formData.bio} onChange={handleChange} className="w-full bg-white border border-gray-200 text-black p-3 focus:border-[#4a5d23] focus:outline-none transition-colors" />
                     </div>
 
                     <div className="mb-6">
-                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">Portfolio / Currículum Vitae (PDF)</label>
+                        <label className="block text-xs uppercase tracking-widest text-gray-500 mb-2">{t.projects.portfolio}</label>
                         <div className="relative">
                             <input 
                                 type="file" 
@@ -166,7 +202,7 @@ const ProjectSection: React.FC<ProjectSectionProps> = ({ onSubmit }) => {
                         className="w-5 h-5 accent-[#4a5d23] bg-white border-gray-300"
                     />
                     <label htmlFor="terms" className="text-sm text-gray-600">
-                        Lin e acepto os <a href="#" className="underline hover:text-black">termos e condicións</a> para o envío de propostas. *
+                        {t.projects.termsBefore} <a href="#" className="underline hover:text-black">{t.projects.termsLink}</a> {t.projects.termsAfter}
                     </label>
                 </div>
 
@@ -179,9 +215,9 @@ const ProjectSection: React.FC<ProjectSectionProps> = ({ onSubmit }) => {
                         : 'bg-gray-200 text-gray-400 cursor-not-allowed'
                     }`}
                 >
-                    Enviar Proposta
+                    {t.projects.submit}
                 </button>
-                <p className="text-xs text-gray-500 mt-4">* Os campos marcados son obrigatorios.</p>
+                <p className="text-xs text-gray-500 mt-4">{t.projects.required}</p>
             </form>
         ) : (
              <div className="bg-white p-12 md:p-24 rounded-sm border border-gray-200 text-center animate-in fade-in duration-700 shadow-2xl">
@@ -190,9 +226,9 @@ const ProjectSection: React.FC<ProjectSectionProps> = ({ onSubmit }) => {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 13l4 4L19 7" />
                     </svg>
                  </div>
-                <h3 className="text-3xl font-bold mb-4">Proposta Enviada</h3>
+                <h3 className="text-3xl font-bold mb-4">{t.projects.sentTitle}</h3>
                 <p className="text-gray-600 max-w-md mx-auto">
-                    Grazas por querer formar parte da Riala. Revisaremos a túa proposta e contactaremos contigo se encaixa na nosa axenda cultural.
+                    {t.projects.sentText}
                 </p>
             </div>
         )}

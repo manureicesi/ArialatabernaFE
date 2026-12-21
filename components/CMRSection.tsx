@@ -1,7 +1,21 @@
+import { createPortal } from 'react-dom';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Reservation, MenuItem, EventItem, ProjectProposal, EventCategory } from '../types';
 import { COLORS } from '../constants';
-import { backendApi, BasicAuth, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
+import { safeExternalUrl } from './AddressLink';
+import GalleryAdmin from './GalleryAdmin';
+import EventCategoriesAdmin from './EventCategoriesAdmin';
+import MenuTagsAdmin from './MenuTagsAdmin';
+import NavAdmin from './NavAdmin';
+import ScheduleEditor from './ScheduleEditor';
+import SiteIconAdmin from './SiteIconAdmin';
+import AnalyticsAdmin from './AnalyticsAdmin';
+import SiteFileAdmin from './SiteFileAdmin';
+import ReservationCreateAdmin from './ReservationCreateAdmin';
+import ReservationRulesAdmin, { RESERVATION_RULE_KEYS } from './ReservationRulesAdmin';
+import GalleryPicker from './GalleryPicker';
+import { prepareImageForUpload } from '../services/imageUpload';
+import { ApiError, apiErrorMessage, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
 
 interface CMRSectionProps {
   reservations: Reservation[];
@@ -15,7 +29,29 @@ interface CMRSectionProps {
   proposals: ProjectProposal[];
   setProposals: React.Dispatch<React.SetStateAction<ProjectProposal[]>>;
   onExit: () => void;
+  onSessionChange?: (authenticated: boolean) => void;
 }
+
+const MAINTENANCE_KEY = 'modo-mantenimiento';
+const MAINTENANCE_MESSAGE_KEY = 'mensaje-mantenimiento';
+const RESERVATIONS_KEY = 'reserva-activa';
+// Axuda que se amosa no CRM baixo cada clave de configuración.
+const CONFIG_DESCRIPTIONS: Record<string, string> = {
+  'direccion': 'Enderezo en texto que se amosa na web (reservas, pé de páxina e páxina de mantemento).',
+  'url-google-maps': 'Ligazón de Google Maps do local. En Google Maps: Compartir → Copiar ligazón (https://maps.app.goo.gl/...). Baleira = enderezo sen ligazón.',
+  'telefono-contacto': 'Teléfono de contacto que se amosa na web.',
+  'mail-contacto': 'Correo electrónico de contacto que se amosa na web.',
+  'horario-cocina': 'Horario da cociña. Amósase na carta (apartado Cociña) e en Reservas. Separa as liñas con | (ex: Mar–Dom 13:30–16:00 | Ven–Sáb 20:30–23:30). Baleiro = non se amosa.',
+  'horario': 'Horario da portada. Separa as liñas con | (ex: Mar–Xov 19:00–00:00 | Ven–Sáb 13:00–02:00).',
+  'reserva-activa': 'true / false: activa ou desactiva o formulario de reservas.',
+  'modo-mantenimiento': 'true / false: pecha a web ao público (mellor co interruptor de arriba).',
+  'mensaje-mantenimiento': 'Mensaxe da páxina de mantemento.',
+  'url-img-hone': 'URL da imaxe de fondo da portada.',
+  'url-hone': 'URL pública da web (úsase nas ligazóns dos correos).',
+};
+
+const isTruthyConfig = (raw: string | undefined | null) =>
+  ['true', '1', 'si', 'sí', 'yes', 'on'].includes(String(raw ?? '').trim().toLowerCase());
 
 const CMRSection: React.FC<CMRSectionProps> = ({ 
     reservations, 
@@ -24,14 +60,21 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     wineMenu, setWineMenu,
     events, setEvents,
     proposals, setProposals,
-    onExit 
+    onExit,
+    onSessionChange,
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [siteMaintenance, setSiteMaintenance] = useState<boolean | null>(null);
+  const [maintenanceMessageDraft, setMaintenanceMessageDraft] = useState('');
+  const [isTogglingFlag, setIsTogglingFlag] = useState<string | null>(null);
+  const [flagError, setFlagError] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [auth, setAuth] = useState<BasicAuth | null>(null);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'reservations' | 'customers' | 'menu' | 'events' | 'proposals' | 'config'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'reservations' | 'customers' | 'menu' | 'events' | 'proposals' | 'gallery' | 'analytics' | 'config'>('dashboard');
 
   const [serviceWindowDate, setServiceWindowDate] = useState('');
   const [serviceWindowDateEnd, setServiceWindowDateEnd] = useState('');
@@ -139,6 +182,11 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       .map((it) => it.label);
   };
 
+  const [menuTagsVersion, setMenuTagsVersion] = useState(0);
+  const [isUploadingMenuImage, setIsUploadingMenuImage] = useState(false);
+  const [isUploadingEventImage, setIsUploadingEventImage] = useState(false);
+  const [showEventGalleryPicker, setShowEventGalleryPicker] = useState(false);
+  const [showGalleryPicker, setShowGalleryPicker] = useState(false);
   const [menuCategories, setMenuCategories] = useState<Array<BackendAdminMenuCategoryNode>>([]);
   const [isLoadingMenuCategories, setIsLoadingMenuCategories] = useState(false);
   const [newMenuCategory, setNewMenuCategory] = useState('');
@@ -161,6 +209,18 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const [newEventLocationName, setNewEventLocationName] = useState('');
   const [newEventIsPublished, setNewEventIsPublished] = useState(true);
   const [newEventCat, setNewEventCat] = useState<EventCategory>('Concerto');
+  // Categorías configurables (as carga EventCategoriesAdmin); mentres tanto, as de sempre.
+  const [eventCategoryNames, setEventCategoryNames] = useState<string[]>([
+    'Exposición', 'Zona dos viños', 'Cata', '[·] de encontro', 'Concerto', 'Arte escénica', 'Humor', 'Palabra dita e escrita',
+  ]);
+
+  // Buscador da pestana Reservas (por defecto: as próximas, como sempre).
+  const [resQuery, setResQuery] = useState('');
+  const [resStatus, setResStatus] = useState('');
+  const [resScope, setResScope] = useState<'upcoming' | 'past' | 'all'>('upcoming');
+  const [resFrom, setResFrom] = useState('');
+  const [resTo, setResTo] = useState('');
+  const [resLimit, setResLimit] = useState(200);
 
   const mappedAdminReservations = useMemo<Array<Reservation>>(() => {
     return (adminReservations || []).map((r) => {
@@ -194,7 +254,15 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     setIsLoadingAdminReservations(true);
     setAdminReservationsMessage('');
     try {
-      const items = await backendApi.admin.listReservations(nextAuth, 100, 0);
+      const searching = activeTab === 'reservations';
+      const items = await backendApi.admin.listReservations(
+        nextAuth,
+        searching ? resLimit : 100,
+        0,
+        searching
+          ? { q: resQuery, status: resStatus, scope: resScope, dateFrom: resFrom, dateTo: resTo, order: resScope === 'upcoming' && !resFrom && !resTo ? 'asc' : 'desc' }
+          : undefined
+      );
       setAdminReservations(Array.isArray(items) ? items : []);
     } catch {
       setAdminReservations([]);
@@ -203,6 +271,14 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       setIsLoadingAdminReservations(false);
     }
   };
+
+  // Ao cambiar o buscador recárgase (o texto con pequena espera para non lanzar unha petición por tecla).
+  useEffect(() => {
+    if (!auth || activeTab !== 'reservations') return;
+    const timer = window.setTimeout(() => refreshAdminReservations(auth), resQuery ? 350 : 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resQuery, resStatus, resScope, resFrom, resTo, resLimit]);
 
   const refreshAvailabilityRange = async () => {
     setIsLoadingAvailabilityRange(true);
@@ -244,7 +320,87 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const [customers, setCustomers] = useState<BackendAdminCustomerItem[]>([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(false);
 
-  const projectContactsNewCount = useMemo(() => projectContacts.length, [projectContacts]);
+  const [projectContactsError, setProjectContactsError] = useState('');
+  const [isDeletingProjectContact, setIsDeletingProjectContact] = useState(false);
+
+  const refreshProjectStats = () => {
+    if (!auth) return;
+    backendApi.admin
+      .getProjectContactsStats(auth)
+      .then((res) => setProjectContactsStats({ total: Number(res?.total ?? 0), unread: Number(res?.unread ?? 0) }))
+      .catch(() => setProjectContactsStats(null));
+  };
+
+  const loadProjectContacts = () => {
+    if (!auth) return;
+    setIsLoadingProjectContacts(true);
+    setProjectContactsError('');
+    backendApi.admin
+      .listProjectContacts(auth, 100, 0)
+      .then((res) => setProjectContacts(Array.isArray(res.items) ? res.items : []))
+      .catch((e) => {
+        setProjectContacts([]);
+        setProjectContactsError(apiErrorMessage(e, 'Non se puido cargar a lista de propostas.'));
+      })
+      .finally(() => setIsLoadingProjectContacts(false));
+  };
+
+  const handleDeleteProjectContact = async (id: string) => {
+    if (!auth || !window.confirm('Borrar esta proposta? Non se pode desfacer.')) return;
+    setIsDeletingProjectContact(true);
+    try {
+      await backendApi.admin.deleteProjectContact(auth, id);
+      setProjectContacts((prev) => prev.filter((x) => x.id !== id));
+      setSelectedProjectContact(null);
+      refreshProjectStats();
+    } catch (e) {
+      setProjectContactsError(apiErrorMessage(e, 'Non se puido borrar a proposta.'));
+    } finally {
+      setIsDeletingProjectContact(false);
+    }
+  };
+
+  const handleMarkProjectContactUnread = async (id: string) => {
+    if (!auth) return;
+    try {
+      await backendApi.admin.markProjectContactUnread(auth, id);
+      setReadProjectContactIds((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setProjectContacts((prev) => prev.map((x) => (x.id === id ? { ...x, read: false, isRead: false } : x)));
+      setSelectedProjectContact(null);
+      refreshProjectStats();
+    } catch (e) {
+      setProjectContactsError(apiErrorMessage(e, 'Non se puido marcar como non lida.'));
+    }
+  };
+
+  const handleDownloadProjectFile = async (id: string) => {
+    if (!auth) return;
+    try {
+      const { blob, filename } = await backendApi.admin.downloadProjectContactFile(auth, id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      setProjectContactsError(apiErrorMessage(e, 'Non se puido descargar o arquivo.'));
+    }
+  };
+
+  const projectContactsNewCount = projectContactsStats?.unread ?? 0;
+
+  /** Data/hora lexible (o backend manda UTC sen zona, p. ex. 2026-12-21T09:56:19.196147). */
+  const formatLeadDate = (iso: string) => {
+    const d = new Date(/[Zz]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z');
+    return isNaN(d.getTime()) ? iso : d.toLocaleString('gl-ES', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+  };
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -272,19 +428,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
     if (!auth) return;
 
-    if (activeTab === 'dashboard') {
-      backendApi.admin
-        .getProjectContactsStats(auth)
-        .then((res) => {
-          setProjectContactsStats({
-            total: Number(res?.total ?? 0),
-            unread: Number(res?.unread ?? 0),
-          });
-        })
-        .catch(() => {
-          setProjectContactsStats(null);
-        });
-    }
+    refreshProjectStats();
 
     if (activeTab === 'dashboard' || activeTab === 'reservations') {
       refreshAdminReservations(auth);
@@ -350,18 +494,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     }
 
     if (activeTab === 'proposals') {
-      setIsLoadingProjectContacts(true);
-      backendApi.admin
-        .listProjectContacts(auth, 100, 0)
-        .then((res) => {
-          setProjectContacts(Array.isArray(res.items) ? res.items : []);
-        })
-        .catch(() => {
-          setProjectContacts([]);
-        })
-        .finally(() => {
-          setIsLoadingProjectContacts(false);
-        });
+      loadProjectContacts();
     }
 
     if (activeTab === 'customers') {
@@ -437,7 +570,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       .finally(() => {
         setIsLoadingWineTypeOptions(false);
       });
-  }, [activeTab, menuType, auth]);
+  }, [activeTab, menuType, auth, menuTagsVersion]);
 
   const handleCreateMenuCategory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -486,57 +619,141 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     return undefined;
   };
 
+  // Restaurar a sesión (cookie HttpOnly) ao volver ao CRM desde a web.
+  useEffect(() => {
+    let cancelled = false;
+    backendApi.session
+      .check()
+      .then((res) => {
+        if (cancelled || !res?.authenticated) return;
+        setAuth(SESSION_AUTH);
+        setIsAuthenticated(true);
+        refreshAdminReservations(SESSION_AUTH);
+      })
+      .catch(() => {
+        // sen sesión: amosar o formulario
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingSession(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Estado do modo mantemento para a cabeceira do panel.
+  useEffect(() => {
+    if (!auth) return;
+    backendApi.admin
+      .listConfig(auth)
+      .then((items) => {
+        const list = Array.isArray(items) ? items : [];
+        setSiteMaintenance(isTruthyConfig(list.find((it) => it.key === MAINTENANCE_KEY)?.value));
+        setMaintenanceMessageDraft(list.find((it) => it.key === MAINTENANCE_MESSAGE_KEY)?.value ?? '');
+      })
+      .catch(() => setSiteMaintenance(null));
+  }, [auth]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoggingIn) return;
     const nextAuth: BasicAuth = { username, password };
     try {
-      await backendApi.admin.listConfig(nextAuth);
+      setIsLoggingIn(true);
+      // Valida as credenciais e fixa a cookie de sesión (permite ver a web en mantemento).
+      try {
+        await backendApi.session.login(nextAuth);
+      } catch (err) {
+        // Backend sen o endpoint de sesión (versión anterior): validar con Basic Auth coma antes.
+        if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+          await backendApi.admin.listConfig(nextAuth);
+        } else {
+          throw err;
+        }
+      }
       setAuth(nextAuth);
       setIsAuthenticated(true);
       setError('');
+      setPassword('');
       refreshAdminReservations(nextAuth);
-    } catch {
+      onSessionChange?.(true);
+    } catch (err) {
       setAuth(null);
       setIsAuthenticated(false);
-      setError('Credenciais incorrectas');
+      setError(
+        err instanceof ApiError && err.status === 429
+          ? 'Demasiados intentos fallidos. Agarda uns minutos e téntao de novo.'
+          : err instanceof ApiError && err.status === 401
+          ? 'Credenciais incorrectas'
+          : 'Non se puido conectar co servidor. Téntao de novo.'
+      );
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
-  const handleMenuImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const MAX_SIZE = 800;
-      const QUALITY = 0.7;
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-        if (width > MAX_SIZE || height > MAX_SIZE) {
-          if (width > height) {
-            height = Math.round(height * (MAX_SIZE / width));
-            width = MAX_SIZE;
-          } else {
-            width = Math.round(width * (MAX_SIZE / height));
-            height = MAX_SIZE;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const resized = canvas.toDataURL('image/jpeg', QUALITY);
-          setNewItemImage(resized);
-        }
-      };
-      img.src = URL.createObjectURL(file);
+  const handleLogout = async () => {
+    try {
+      await backendApi.session.logout();
+    } catch {
+      // ignorar
+    }
+    setAuth(null);
+    setIsAuthenticated(false);
+    setUsername('');
+    setPassword('');
+    onSessionChange?.(false);
+  };
+
+  const saveConfigValue = async (key: string, value: string) => {
+    if (!auth) return;
+    await backendApi.admin.setConfig(auth, key, value);
+    const items = await backendApi.admin.listConfig(auth);
+    const next = Array.isArray(items) ? items : [];
+    setAdminConfigItems(next);
+    setAdminConfigDraft(next.reduce((acc, x) => ({ ...acc, [x.key]: x.value }), {} as Record<string, string>));
+    setSiteMaintenance(isTruthyConfig(next.find((it) => it.key === MAINTENANCE_KEY)?.value));
+  };
+
+  const toggleFlag = async (key: string, nextValue: boolean) => {
+    if (isTogglingFlag) return;
+    setFlagError('');
+    setIsTogglingFlag(key);
+    try {
+      if (key === MAINTENANCE_KEY) {
+        await saveConfigValue(MAINTENANCE_MESSAGE_KEY, maintenanceMessageDraft.trim());
+      }
+      await saveConfigValue(key, nextValue ? 'true' : 'false');
+      onSessionChange?.(true);
+    } catch {
+      setFlagError('Non se puido gardar o cambio. Téntao de novo.');
+    } finally {
+      setIsTogglingFlag(null);
+    }
+  };
+
+  const handleMenuImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file || !auth) return;
+    setIsUploadingMenuImage(true);
+    setMenuSaveError('');
+    try {
+      // Sóbese como ficheiro (non base64): o servidor garda a imaxe e devolve a súa URL interna.
+      const { blob, filename } = await prepareImageForUpload(file);
+      const uploaded = await backendApi.admin.uploadMenuImage(auth, blob, filename);
+      setNewItemImage(uploaded.url);
+    } catch (err) {
+      setMenuSaveError(apiErrorMessage(err, 'Non se puido subir a imaxe.'));
+    } finally {
+      setIsUploadingMenuImage(false);
+      input.value = '';
     }
   };
 
   const handleSaveMenuItem = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!auth) return;
+      if (!auth || isUploadingMenuImage) return;
 
       const editList = menuType === 'food' ? foodMenu : wineMenu;
       const editItem = editMenuIndex !== null ? editList[editMenuIndex] : null;
@@ -747,35 +964,22 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       setEditMenuIndex(null);
   };
 
-  const handleEventImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const MAX_SIZE = 800;
-      const QUALITY = 0.7;
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-        if (width > MAX_SIZE || height > MAX_SIZE) {
-          if (width > height) {
-            height = Math.round(height * (MAX_SIZE / width));
-            width = MAX_SIZE;
-          } else {
-            width = Math.round(width * (MAX_SIZE / height));
-            height = MAX_SIZE;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const resized = canvas.toDataURL('image/jpeg', QUALITY);
-          setNewEventImage(resized);
-        }
-      };
-      img.src = URL.createObjectURL(file);
+  const handleEventImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file || !auth) return;
+    setIsUploadingEventImage(true);
+    setEventSaveError(null);
+    try {
+      // Sóbese como ficheiro (non base64): o servidor garda a imaxe e devolve a súa URL interna.
+      const { blob, filename } = await prepareImageForUpload(file);
+      const uploaded = await backendApi.admin.uploadMenuImage(auth, blob, filename);
+      setNewEventImage(uploaded.url);
+    } catch (err) {
+      setEventSaveError(apiErrorMessage(err, 'Non se puido subir a imaxe.'));
+    } finally {
+      setIsUploadingEventImage(false);
+      input.value = '';
     }
   };
 
@@ -797,14 +1001,14 @@ const CMRSection: React.FC<CMRSectionProps> = ({
               date,
               time,
               description: it.description,
-              image: `/api/v1/events/${it.id}/image`,
+              image: it.imageUrl || `/api/v1/events/${it.id}/image`,
               category: (it.category as any) as EventItem['category'],
               dateStart: it.dateStart,
               dateEnd: it.dateEnd ?? null,
               timezone: it.timezone,
               locationName: it.locationName ?? null,
               isPublished: it.isPublished,
-              imageUrl: `/api/v1/events/${it.id}/image`,
+              imageUrl: it.imageUrl || '',
             };
           });
       setAdminEvents(mapped);
@@ -817,7 +1021,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auth) return;
+    if (!auth || isUploadingEventImage) return;
 
     const tz = 'Europe/Madrid';
     const localToUtcIso = (dtLocal: string): string => {
@@ -875,7 +1079,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       setNewEventTitle(event.title);
       setNewEventDesc(event.description);
       setNewEventCat(event.category);
-      setNewEventImage(event.imageUrl || event.image);
+      setNewEventImage(event.imageUrl || '');
       setNewEventDateStart(utcToLocalInput(event.dateStart, tz));
       setNewEventDateEnd(utcToLocalInput(event.dateEnd, tz));
       setNewEventTimezone(tz);
@@ -952,17 +1156,34 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       </div>
       <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
         <div className="text-gray-500 text-xs font-bold uppercase tracking-widest mb-2">Novas Propostas</div>
-        <div className="text-3xl font-bold text-blue-600">{projectContactsStats?.unread ?? newProposalsCount}</div>
+        <div className="text-3xl font-bold text-blue-600">{projectContactsStats?.unread ?? 0}</div>
       </div>
       <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
         <div className="text-gray-500 text-xs font-bold uppercase tracking-widest mb-2">Propostas Totais</div>
-        <div className="text-3xl font-bold text-green-600">{projectContactsStats?.total ?? confirmedCount}</div>
+        <div className="text-3xl font-bold text-green-600">{projectContactsStats?.total ?? 0}</div>
       </div>
     </div>
   );
 
   const renderMenuManagement = () => (
       <div>
+          {auth && showGalleryPicker && (
+            <GalleryPicker
+              auth={auth}
+              onClose={() => setShowGalleryPicker(false)}
+              onPick={(photo) => {
+                setNewItemImage(photo.url);
+                setShowGalleryPicker(false);
+              }}
+            />
+          )}
+          {auth && (
+            <div className="mb-8 space-y-4">
+              <MenuTagsAdmin auth={auth} group="food" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
+              <MenuTagsAdmin auth={auth} group="wine" onChanged={() => setMenuTagsVersion((v) => v + 1)} />
+            </div>
+          )}
+
           <div className="flex gap-4 mb-6">
               <button onClick={() => { setMenuType('food'); resetMenuForm(); }} className={`px-4 py-2 rounded text-sm font-bold uppercase tracking-wider ${menuType === 'food' ? 'bg-[#4a5d23] text-white' : 'bg-white border text-gray-600'}`}>Cociña</button>
               <button onClick={() => { setMenuType('wine'); resetMenuForm(); }} className={`px-4 py-2 rounded text-sm font-bold uppercase tracking-wider ${menuType === 'wine' ? 'bg-[#4a5d23] text-white' : 'bg-white border text-gray-600'}`}>Adega</button>
@@ -1074,12 +1295,21 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   {/* Image Upload for Menu Item */}
                   <div className="flex flex-col gap-1 w-full">
                     <label className="text-[10px] uppercase font-bold text-gray-400">Foto do Prato/Botella</label>
-                    <input 
-                      type="file" 
-                      accept="image/*" 
-                      onChange={handleMenuImageUpload} 
-                      className="border p-1.5 rounded text-xs w-full text-black file:mr-4 file:py-1 file:px-2 file:rounded-sm file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" 
-                    />
+                    <div className="flex flex-wrap gap-2">
+                      {/* No móbil, "capture" abre directamente a cámara traseira */}
+                      <label className="cursor-pointer rounded border border-[#4a5d23] px-3 py-2 text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:bg-[#4a5d23] hover:text-white transition-colors">
+                        📷 Sacar foto
+                        <input type="file" accept="image/*" capture="environment" onChange={handleMenuImageUpload} className="hidden" data-testid="menu-image-camera" />
+                      </label>
+                      <button type="button" onClick={() => setShowGalleryPicker(true)} className="rounded border border-[#4a5d23] px-3 py-2 text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:bg-[#4a5d23] hover:text-white transition-colors" data-testid="menu-image-gallery">
+                        🖼 Elixir da galería
+                      </button>
+                      <label className="cursor-pointer rounded border border-gray-300 px-3 py-2 text-[11px] font-bold uppercase tracking-widest text-gray-600 hover:border-black transition-colors">
+                        Subir ficheiro
+                        <input type="file" accept="image/*" onChange={handleMenuImageUpload} className="hidden" data-testid="menu-image-file" />
+                      </label>
+                    </div>
+                    {isUploadingMenuImage && <div className="text-[10px] uppercase font-bold text-gray-400 mt-1">Subindo imaxe...</div>}
                     {newItemImage && (
                       <div className="mt-2 flex items-center gap-2">
                         <img src={newItemImage} alt="Preview" className="w-10 h-10 object-cover rounded border" />
@@ -1184,92 +1414,22 @@ const CMRSection: React.FC<CMRSectionProps> = ({
               </table>
           </div>
 
-          <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mt-10">
-            <h3 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-4">Categorías do menú</h3>
-
-            <form onSubmit={handleCreateMenuCategory} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end mb-8">
-              <input
-                type="text"
-                placeholder="Categoría (Ex: vino / comida)"
-                required
-                value={newMenuCategory}
-                onChange={(e) => setNewMenuCategory(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <input
-                type="text"
-                placeholder="Subcategoría (opcional)"
-                value={newMenuSubcategory}
-                onChange={(e) => setNewMenuSubcategory(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <input
-                type="number"
-                placeholder="Orden"
-                required
-                value={newMenuOrden}
-                onChange={(e) => setNewMenuOrden(e.target.value)}
-                className="border p-2 rounded text-sm w-full text-black placeholder-gray-400"
-              />
-              <button type="submit" className="bg-gray-900 hover:bg-gray-800 text-white p-2 rounded text-sm font-bold uppercase">
-                Gardar
-              </button>
-            </form>
-
-            {isLoadingMenuCategories ? (
-              <div className="text-sm text-gray-400 italic">Cargando categorías...</div>
-            ) : menuCategories.length === 0 ? (
-              <div className="text-sm text-gray-400 italic">Non hai categorías.</div>
-            ) : (
-              <div className="space-y-3">
-                {menuCategories
-                  .slice()
-                  .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))
-                  .map((cat) => (
-                    <div key={`${cat.category}-${cat.subcategory ?? 'root'}`} className="border border-gray-100 rounded p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="text-sm font-bold text-black uppercase tracking-wider">{cat.category}</div>
-                        <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold">Orden: {cat.orden}</div>
-                      </div>
-
-                      {cat.children && cat.children.length > 0 && (
-                        <div className="mt-3 pl-4 border-l border-gray-200 space-y-2">
-                          {cat.children
-                            .slice()
-                            .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))
-                            .map((sub) => (
-                              <div key={`${sub.category}-${sub.subcategory ?? 'root'}`} className="flex items-center justify-between gap-3">
-                                <div className="text-sm text-gray-800">{sub.subcategory}</div>
-                                <div className="flex items-center gap-3">
-                                  <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold">Orden: {sub.orden}</div>
-                                  {(() => {
-                                    const subId = getMenuCategoryNodeId(sub);
-                                    return (
-                                  <button
-                                    type="button"
-                                    disabled={!subId}
-                                    onClick={() => handleDeleteMenuCategoryNode(subId as any)}
-                                    className={`text-[10px] font-bold uppercase ${subId ? 'text-red-500 hover:text-red-700' : 'text-gray-300 cursor-not-allowed'}`}
-                                  >
-                                    Borrar
-                                  </button>
-                                    );
-                                  })()}
-                                </div>
-                              </div>
-                            ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-              </div>
-            )}
-          </div>
       </div>
   );
 
   const renderEventManagement = () => (
       <div>
+         {auth && (
+           <EventCategoriesAdmin
+             auth={auth}
+             onChanged={(list) => {
+               const names = list.map((c) => c.name);
+               if (names.length) setEventCategoryNames(names);
+               // Se a categoría escollida foi renomeada/borrada, pasar á primeira dispoñible.
+               setNewEventCat((cur) => (names.length && !names.includes(cur) && editEventId === null ? names[0] : cur));
+             }}
+           />
+         )}
          <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-8 border-l-4" style={{ borderLeftColor: editEventId !== null ? '#3b82f6' : COLORS.mossGreen }}>
               <h3 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-4">{editEventId !== null ? 'Editando Evento' : 'Novo Evento'}</h3>
               {eventSaveError && (
@@ -1283,19 +1443,28 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   <input type="datetime-local" required value={newEventDateStart} onChange={e => setNewEventDateStart(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <input type="datetime-local" value={newEventDateEnd} onChange={e => setNewEventDateEnd(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <select value={newEventCat} onChange={e => setNewEventCat(e.target.value as any)} className="border p-2 rounded text-sm w-full text-black">
-                      <option value="Exposición">Exposición</option>
-                      <option value="Zona dos viños">Zona dos viños</option>
-                      <option value="Cata">Cata</option>
-                      <option value="[·] de encontro">[·] de encontro</option>
-                      <option value="Concerto">Concerto</option>
-                      <option value="Arte escénica">Arte escénica</option>
-                      <option value="Humor">Humor</option>
-                      <option value="Palabra dita e escrita">Palabra dita e escrita</option>
+                      {/* Se o evento ten unha categoría que xa non está na lista, mantense visible para non perdela ao gardar */}
+                      {newEventCat && !eventCategoryNames.includes(newEventCat) && <option value={newEventCat}>{newEventCat}</option>}
+                      {eventCategoryNames.map((name) => <option key={name} value={name}>{name}</option>)}
                   </select>
                   <input type="text" placeholder="Localización (opcional)" value={newEventLocationName} onChange={e => setNewEventLocationName(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <div className="flex flex-col gap-1 w-full">
                     <label className="text-[10px] uppercase font-bold text-gray-400">Cargar Imaxe</label>
-                    <input type="file" accept="image/*" onChange={handleEventImageUpload} className="border p-1.5 rounded text-xs w-full text-black file:mr-4 file:py-1 file:px-2 file:rounded-sm file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" />
+                    {auth && showEventGalleryPicker && (
+                      <GalleryPicker
+                        auth={auth}
+                        onClose={() => setShowEventGalleryPicker(false)}
+                        onPick={(photo) => {
+                          setNewEventImage(photo.url);
+                          setShowEventGalleryPicker(false);
+                        }}
+                      />
+                    )}
+                    <button type="button" onClick={() => setShowEventGalleryPicker(true)} className="self-start rounded border border-[#4a5d23] px-3 py-1.5 text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:bg-[#4a5d23] hover:text-white transition-colors" data-testid="event-image-gallery">
+                      Elixir da galería
+                    </button>
+                    <input type="file" accept="image/*" data-testid="event-image-file" onChange={handleEventImageUpload} className="border p-1.5 rounded text-xs w-full text-black file:mr-4 file:py-1 file:px-2 file:rounded-sm file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" />
+                    {isUploadingEventImage && <div className="text-[10px] uppercase font-bold text-gray-400">Subindo imaxe...</div>}
                     {newEventImage && <div className="mt-2 flex items-center gap-2"><img src={newEventImage} alt="Preview" className="w-10 h-10 object-cover rounded border" /><button type="button" onClick={() => setNewEventImage('')} className="text-[10px] text-red-500 uppercase font-bold">Quitar</button></div>}
                   </div>
                   <div className="flex items-center gap-2 p-2">
@@ -1365,6 +1534,12 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const renderProposalsManagement = () => (
       <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
+        {projectContactsError && (
+          <div className="flex items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-6 py-3 text-sm text-red-700" role="alert">
+            <span>{projectContactsError}</span>
+            <button type="button" onClick={loadProjectContacts} className="text-xs font-bold uppercase tracking-widest underline">Reintentar</button>
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-gray-50 text-gray-500 font-bold uppercase text-xs">
@@ -1406,7 +1581,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                       }
                     }}
                   >
-                    <td className="px-6 py-4 text-gray-500 whitespace-nowrap">{lead.createdAt}</td>
+                    <td className="px-6 py-4 text-gray-500 whitespace-nowrap">{formatLeadDate(lead.createdAt)}</td>
                     <td className="px-6 py-4">
                       <div className={`${isUnread ? 'font-black' : 'font-bold'} text-black flex items-center gap-3`}>
                         <span>{lead.name}</span>
@@ -1449,19 +1624,19 @@ const CMRSection: React.FC<CMRSectionProps> = ({
           </table>
         </div>
 
-        {selectedProjectContact && (
+        {selectedProjectContact && createPortal(
           <div
             className="fixed inset-0 z-[130] flex items-center justify-center p-4 md:p-8 animate-in fade-in duration-300"
             onClick={() => setSelectedProjectContact(null)}
           >
             <div className="absolute inset-0 bg-black/90 backdrop-blur-sm"></div>
             <div
-              className="relative bg-white max-w-5xl w-full overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 rounded-sm"
+              className="relative bg-white max-w-5xl w-full max-h-[90vh] overflow-y-auto shadow-2xl rounded-sm" data-testid="proposal-modal"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 onClick={() => setSelectedProjectContact(null)}
-                className="absolute top-4 right-4 z-10 bg-black text-white p-2 hover:bg-[#4a5d23] transition-colors rounded-full"
+                className="sticky top-4 float-right mr-4 mt-4 z-10 bg-black text-white p-2 hover:bg-[#4a5d23] transition-colors rounded-full"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -1473,7 +1648,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   <div>
                     <div className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.3em] mb-2">Proposta</div>
                     <h3 className="text-3xl md:text-4xl font-black uppercase tracking-tighter leading-tight">{selectedProjectContact.subject}</h3>
-                    <div className="text-gray-400 text-xs uppercase tracking-widest mt-3">{selectedProjectContact.createdAt}</div>
+                    <div className="text-gray-400 text-xs uppercase tracking-widest mt-3">{formatLeadDate(selectedProjectContact.createdAt)}</div>
                   </div>
                   <div className="text-right">
                     <div className="text-xs uppercase tracking-widest text-gray-400">Fonte</div>
@@ -1541,18 +1716,17 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                             </div>
                           )}
 
-                          {(selectedProjectContact as any).proposalFileBase64 && (
+                          {(selectedProjectContact as any).proposalHasFile && (
                             <div>
-                              <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold mb-2">Arquivo (base64)</div>
-                              <a
-                                href={(selectedProjectContact as any).proposalFileBase64}
-                                download={`proposta_${selectedProjectContact.id}.pdf`}
-                                target="_blank"
-                                rel="noreferrer"
+                              <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold mb-2">Arquivo adxunto</div>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadProjectFile(selectedProjectContact.id)}
+                                data-testid="proposal-download"
                                 className="inline-block text-xs font-bold uppercase tracking-widest bg-black text-white px-4 py-2 hover:bg-[#4a5d23] transition-colors"
                               >
-                                Descargar PDF
-                              </a>
+                                Descargar arquivo
+                              </button>
                             </div>
                           )}
                         </div>
@@ -1562,15 +1736,92 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                     </div>
                   </div>
                 </div>
+                <div className="mt-10 flex items-center justify-between gap-4 border-t border-gray-100 pt-6">
+                  <button
+                    type="button"
+                    onClick={() => handleMarkProjectContactUnread(selectedProjectContact.id)}
+                    data-testid="proposal-unread"
+                    className="text-xs font-bold uppercase tracking-widest text-[#4a5d23] hover:text-[#2f3c15]"
+                  >
+                    Marcar como non lida
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeletingProjectContact}
+                    onClick={() => handleDeleteProjectContact(selectedProjectContact.id)}
+                    data-testid="proposal-delete"
+                    className="text-xs font-bold uppercase tracking-widest text-red-600 hover:text-red-800 disabled:opacity-50"
+                  >
+                    {isDeletingProjectContact ? 'Borrando...' : 'Borrar proposta'}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
   );
 
   const renderReservationsTable = () => (
     <div className="space-y-4">
+      {activeTab === 'reservations' && auth && (
+        <ReservationCreateAdmin auth={auth} onCreated={() => { refreshAdminReservations(auth); refreshAvailabilityRange(); }} />
+      )}
+      {activeTab === 'reservations' && (
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-3" data-testid="reservation-search">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={resQuery}
+              onChange={(e) => { setResQuery(e.target.value); setResLimit(200); }}
+              placeholder="Buscar por nome, teléfono, correo, observacións ou código"
+              aria-label="Buscar reservas"
+              className="flex-1 min-w-[14rem] border border-gray-200 rounded p-2 text-sm text-black"
+            />
+            <select value={resStatus} onChange={(e) => setResStatus(e.target.value)} aria-label="Estado" className="border border-gray-200 rounded p-2 text-sm text-black bg-white">
+              <option value="">Todos os estados</option>
+              <option value="PENDING">Pendentes</option>
+              <option value="CONFIRMED">Confirmadas</option>
+              <option value="CANCELLED">Canceladas</option>
+              <option value="REJECTED">Rexeitadas</option>
+            </select>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {([['upcoming', 'Próximas'], ['past', 'Pasadas'], ['all', 'Todas']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={resScope === value && !resFrom && !resTo}
+                onClick={() => { setResScope(value); setResFrom(''); setResTo(''); setResLimit(200); }}
+                className={`px-4 py-1.5 rounded-full border text-[11px] font-bold uppercase tracking-widest transition-colors ${
+                  resScope === value && !resFrom && !resTo ? 'bg-[#4a5d23] border-[#4a5d23] text-white' : 'border-gray-200 text-gray-500 hover:border-gray-400'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <span className="mx-1 text-gray-300">|</span>
+            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-gray-500">
+              Dende
+              <input type="date" value={resFrom} onChange={(e) => { setResFrom(e.target.value); setResLimit(200); }} className="border border-gray-200 rounded p-1.5 text-sm font-normal normal-case tracking-normal text-black" />
+            </label>
+            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-gray-500">
+              Ata
+              <input type="date" value={resTo} onChange={(e) => { setResTo(e.target.value); setResLimit(200); }} className="border border-gray-200 rounded p-1.5 text-sm font-normal normal-case tracking-normal text-black" />
+            </label>
+            {(resQuery || resStatus || resFrom || resTo || resScope !== 'upcoming') && (
+              <button type="button" onClick={() => { setResQuery(''); setResStatus(''); setResScope('upcoming'); setResFrom(''); setResTo(''); setResLimit(200); }} className="ml-auto text-[11px] font-bold uppercase tracking-widest text-gray-500 hover:text-black">
+                Limpar
+              </button>
+            )}
+          </div>
+          <div className="text-[11px] text-gray-400" data-testid="reservation-count">
+            {isLoadingAdminReservations ? 'Buscando...' : `${reservationsForUi.length} reserva(s)`}
+            {resScope !== 'upcoming' || resFrom || resTo ? ' · incluídas as pasadas' : ' · só as de hoxe en diante (usa «Pasadas» ou «Todas» para ver as anteriores)'}
+          </div>
+        </div>
+      )}
       <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -1586,8 +1837,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {reservationsForUi.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map((res) => (
-                <tr key={res.id} className="hover:bg-gray-50 transition-colors">
+              {(activeTab === 'reservations' ? reservationsForUi : reservationsForUi.slice().sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())).map((res) => (
+                <tr key={res.id} className={`hover:bg-gray-50 transition-colors ${res.date < today ? 'opacity-70' : ''}`}>
                   <td className="px-6 py-4"><span className={`px-2 py-1 rounded-full text-[10px] uppercase font-bold tracking-wider ${res.status === 'confirmed' ? 'bg-green-100 text-green-800' : res.status === 'cancelled' ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800'}`}>{res.status === 'pending' ? 'Pendente' : res.status === 'confirmed' ? 'Confirmada' : 'Cancelada'}</span></td>
                   <td className="px-6 py-4 text-gray-900 font-medium whitespace-nowrap">{res.date} <span className="text-gray-400">|</span> {res.time}</td>
                   <td className="px-6 py-4 text-gray-900 font-bold">{res.name}</td>
@@ -1656,15 +1907,24 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   </td>
                 </tr>
               ))}
-              {reservationsForUi.length === 0 && <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-400 italic">Non hai reservas rexistradas.</td></tr>}
+              {reservationsForUi.length === 0 && <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-400 italic">{activeTab === 'reservations' ? 'Non hai reservas con ese filtro.' : 'Non hai reservas rexistradas.'}</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
+      {activeTab === 'reservations' && auth && reservationsForUi.length >= resLimit && (
+        <div className="text-center">
+          <button type="button" onClick={() => setResLimit((n) => n + 200)} className="px-5 py-2 rounded border border-gray-300 text-xs font-bold uppercase tracking-widest text-gray-600 hover:border-black">
+            Cargar máis
+          </button>
+        </div>
+      )}
 
       {activeTab === 'reservations' && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex flex-col gap-6">
+            {auth && <ReservationRulesAdmin auth={auth} onSaved={() => refreshAvailabilityRange()} />}
+
             <div>
               <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">Xestión de horarios</div>
               <div className="text-sm text-gray-600">Crea xanelas de servizo. Podes usar rangos de datas e dúas quendas diarias.</div>
@@ -1952,7 +2212,114 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     </div>
   );
 
+  const renderSiteControls = () => {
+    const maintenanceOn = siteMaintenance ?? isTruthyConfig(adminConfigItems.find((it) => it.key === MAINTENANCE_KEY)?.value);
+    const reservationsOn = isTruthyConfig(adminConfigItems.find((it) => it.key === RESERVATIONS_KEY)?.value);
+    const Toggle = ({ on, busy, onClick, label }: { on: boolean; busy: boolean; onClick: () => void; label: string }) => (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        disabled={busy}
+        onClick={onClick}
+        className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors duration-300 disabled:opacity-50 ${on ? 'bg-[#4a5d23]' : 'bg-gray-300'}`}
+      >
+        <span className={`inline-block h-6 w-6 rounded-full bg-white shadow transition-transform duration-300 ${on ? 'translate-x-7' : 'translate-x-1'}`} />
+      </button>
+    );
+
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div className={`lg:col-span-2 rounded-xl border p-6 transition-colors ${maintenanceOn ? 'bg-amber-50 border-amber-300' : 'bg-white border-gray-200'}`}>
+          <div className="flex items-start justify-between gap-6">
+            <div>
+              <div className="text-xs uppercase tracking-widest font-bold text-gray-400">Modo mantemento</div>
+              <div className="mt-1 text-lg font-bold text-gray-900">
+                {maintenanceOn ? 'A web está pechada ao público' : 'A web está aberta ao público'}
+              </div>
+              <p className="mt-2 text-sm text-gray-600 max-w-xl">
+                Cando está activo, os visitantes ven unha páxina de mantemento e a API pública non responde.
+                Ti, coa sesión iniciada, podes seguir navegando a web con normalidade.
+              </p>
+            </div>
+            <Toggle
+              on={maintenanceOn}
+              busy={isTogglingFlag !== null}
+              label="Activar modo mantemento"
+              onClick={() => {
+                if (!maintenanceOn && !window.confirm('Activar o modo mantemento? A web deixará de estar dispoñible para o público.')) return;
+                toggleFlag(MAINTENANCE_KEY, !maintenanceOn);
+              }}
+            />
+          </div>
+          <div className="mt-5">
+            <label className="block text-[10px] uppercase tracking-widest font-bold text-gray-500 mb-2">Mensaxe para os visitantes (opcional)</label>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={maintenanceMessageDraft}
+                onChange={(e) => setMaintenanceMessageDraft(e.target.value)}
+                placeholder="Estamos a poñer a punto a taberna. Volvemos moi pronto."
+                className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm text-black bg-white focus:outline-none focus:ring-2 focus:ring-[#4a5d23]/40"
+              />
+              <button
+                type="button"
+                disabled={isTogglingFlag !== null}
+                onClick={async () => {
+                  setFlagError('');
+                  setIsTogglingFlag(MAINTENANCE_MESSAGE_KEY);
+                  try {
+                    await saveConfigValue(MAINTENANCE_MESSAGE_KEY, maintenanceMessageDraft.trim());
+                  } catch {
+                    setFlagError('Non se puido gardar a mensaxe.');
+                  } finally {
+                    setIsTogglingFlag(null);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest border border-gray-300 text-gray-700 hover:border-black hover:text-black disabled:opacity-40"
+              >
+                Gardar mensaxe
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-gray-200 bg-white p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-xs uppercase tracking-widest font-bold text-gray-400">Reservas online</div>
+              <div className="mt-1 text-lg font-bold text-gray-900">{reservationsOn ? 'Activas' : 'Desactivadas'}</div>
+            </div>
+            <Toggle
+              on={reservationsOn}
+              busy={isTogglingFlag !== null}
+              label="Activar reservas online"
+              onClick={() => toggleFlag(RESERVATIONS_KEY, !reservationsOn)}
+            />
+          </div>
+          <p className="text-sm text-gray-600">Mostra ou oculta o formulario de reservas na web.</p>
+        </div>
+
+        {flagError && (
+          <div className="lg:col-span-3 bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{flagError}</div>
+        )}
+      </div>
+    );
+  };
+
   const renderConfigManagement = () => (
+    <>
+    {renderSiteControls()}
+    {auth && (
+      <div className="mb-8 space-y-4">
+        <ScheduleEditor auth={auth} configKey="horario" title="Horario da portada" hint="Días e horas de apertura que se amosan no inicio." />
+        <ScheduleEditor auth={auth} configKey="horario-cocina" title="Horario da cociña" hint="Amósase na carta (apartado Cociña) e en Reservas." />
+      </div>
+    )}
+    {auth && <SiteIconAdmin auth={auth} />}
+    {auth && <SiteFileAdmin auth={auth} />}
+    {auth && <NavAdmin auth={auth} />}
     <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
       <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
         <div>
@@ -1994,16 +2361,31 @@ const CMRSection: React.FC<CMRSectionProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {adminConfigItems.map((it) => (
+            {adminConfigItems.filter((it) => it.key !== 'horario' && it.key !== 'horario-cocina' && it.key !== 'icono-web' && !RESERVATION_RULE_KEYS.includes(it.key)).map((it) => (
               <tr key={it.key} className="hover:bg-gray-50">
-                <td className="px-6 py-4 font-mono text-xs text-gray-700">{it.key}</td>
+                <td className="px-6 py-4 align-top">
+                  <div className="font-mono text-xs text-gray-700">{it.key}</div>
+                  {CONFIG_DESCRIPTIONS[it.key] && (
+                    <div className="mt-1 text-[11px] text-gray-400 max-w-xs leading-snug">{CONFIG_DESCRIPTIONS[it.key]}</div>
+                  )}
+                </td>
                 <td className="px-6 py-4">
                   <input
                     type="text"
                     value={adminConfigDraft[it.key] ?? ''}
                     onChange={(e) => setAdminConfigDraft((prev) => ({ ...prev, [it.key]: e.target.value }))}
                     className="w-full border border-gray-200 rounded p-2 text-sm text-black"
+                    placeholder={it.key === 'url-google-maps' ? 'https://maps.app.goo.gl/...' : undefined}
                   />
+                  {it.key === 'url-google-maps' && (adminConfigDraft[it.key] ?? '').trim() !== '' && (
+                    safeExternalUrl(adminConfigDraft[it.key]) ? (
+                      <a href={safeExternalUrl(adminConfigDraft[it.key]) as string} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:underline">
+                        Probar ligazón ↗
+                      </a>
+                    ) : (
+                      <div className="mt-1 text-[11px] text-red-600">A ligazón debe comezar por https://</div>
+                    )
+                  )}
                 </td>
                 <td className="px-6 py-4 text-right">
                   <button
@@ -2012,11 +2394,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                       const nextValue = adminConfigDraft[it.key] ?? '';
                       try {
                         setSavingConfigKey(it.key);
-                        await backendApi.admin.setConfig(auth, it.key, nextValue);
-                        const items = await backendApi.admin.listConfig(auth);
-                        const next = Array.isArray(items) ? items : [];
-                        setAdminConfigItems(next);
-                        setAdminConfigDraft(next.reduce((acc, x) => ({ ...acc, [x.key]: x.value }), {} as Record<string, string>));
+                        await saveConfigValue(it.key, nextValue);
+                        if (it.key === MAINTENANCE_KEY || it.key === RESERVATIONS_KEY) onSessionChange?.(true);
                       } catch {
                         // ignore
                       } finally {
@@ -2051,57 +2430,113 @@ const CMRSection: React.FC<CMRSectionProps> = ({
         </table>
       </div>
     </div>
+    </>
   );
+
+  if (isCheckingSession) {
+    return (
+      <div className="min-h-screen bg-[#0d0f0a] flex items-center justify-center">
+        <div className="h-10 w-10 rounded-full border-2 border-white/10 border-t-[#8aa64a] animate-spin" aria-label="Cargando" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
-        <div className="bg-white p-8 rounded-lg shadow-xl w-full max-md border border-gray-200">
-          <h2 className="text-2xl font-bold mb-6 text-center uppercase tracking-tighter text-black">Acceso CMR</h2>
-          <form onSubmit={handleLogin} className="space-y-4">
+      <div className="min-h-screen bg-[#0d0f0a] grain flex items-center justify-center p-6 relative overflow-hidden">
+        <div className="absolute -top-40 -right-40 w-[520px] h-[520px] rounded-full bg-[#4a5d23]/25 blur-3xl" />
+        <div className="absolute -bottom-40 -left-40 w-[420px] h-[420px] rounded-full bg-[#4a5d23]/10 blur-3xl" />
+        <div className="relative w-full max-w-md animate-in fade-in zoom-in-95">
+          <div className="text-center mb-10">
+            <div className="text-white text-3xl font-black tracking-[0.2em]">A RIALA</div>
+            <div className="text-[#8aa64a] text-xs tracking-[0.6em] mt-2">TABERNA · CRM</div>
+          </div>
+          <form onSubmit={handleLogin} className="bg-white/[0.04] backdrop-blur-xl border border-white/10 rounded-2xl p-8 space-y-5 shadow-2xl">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-widest text-gray-500 mb-1">Usuario</label>
+              <label htmlFor="cmr-user" className="block text-[10px] font-bold uppercase tracking-[0.25em] text-white/50 mb-2">Usuario</label>
               <input
+                id="cmr-user"
                 type="text"
+                autoComplete="username"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
-                className="w-full border p-3 rounded focus:outline-none focus:ring-2 focus:ring-[#4a5d23] text-black"
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-white/25 focus:outline-none focus:border-[#8aa64a] transition-colors"
                 placeholder="admin"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold uppercase tracking-widest text-gray-500 mb-1">Contrasinal</label>
-              <input 
-                type="password" 
-                value={password} 
+              <label htmlFor="cmr-pass" className="block text-[10px] font-bold uppercase tracking-[0.25em] text-white/50 mb-2">Contrasinal</label>
+              <input
+                id="cmr-pass"
+                type="password"
+                autoComplete="current-password"
+                value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="w-full border p-3 rounded focus:outline-none focus:ring-2 focus:ring-[#4a5d23] text-black" 
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-white/25 focus:outline-none focus:border-[#8aa64a] transition-colors"
                 placeholder="••••••••"
               />
             </div>
-            {error && <p className="text-red-500 text-xs font-bold">{error}</p>}
-            <button type="submit" className="w-full bg-black text-white py-3 font-bold uppercase tracking-widest hover:bg-[#4a5d23] transition-colors">Entrar</button>
-            <button type="button" onClick={onExit} className="w-full text-gray-400 text-xs uppercase font-bold mt-4 hover:text-black">Volver á web</button>
+            {error && <p className="text-red-400 text-xs font-bold tracking-wide">{error}</p>}
+            <button
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full bg-[#4a5d23] text-white py-3.5 rounded-lg font-bold uppercase tracking-[0.25em] text-sm hover:bg-[#5b722d] transition-colors disabled:opacity-50"
+            >
+              {isLoggingIn ? 'Entrando…' : 'Entrar'}
+            </button>
+            <button type="button" onClick={onExit} className="w-full text-white/40 text-[10px] uppercase font-bold tracking-[0.25em] pt-2 hover:text-white transition-colors">
+              ← Volver á web
+            </button>
           </form>
         </div>
       </div>
     );
   }
 
+  const tabLabel = (tab: string) =>
+    tab === 'dashboard' ? 'Panel Principal'
+      : tab === 'reservations' ? 'Reservas'
+      : tab === 'proposals' ? `Propostas (${projectContactsNewCount})`
+      : tab === 'customers' ? 'Clientes'
+      : tab === 'menu' ? 'Xestión Carta'
+      : tab === 'events' ? 'Xestión Eventos'
+      : tab === 'gallery' ? 'Galería'
+      : tab === 'analytics' ? 'Estatísticas'
+      : 'Config';
+
   return (
-    <div className="min-h-screen bg-gray-100 text-gray-800 p-6 md:p-12 font-sans">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <div><h1 className="text-3xl font-bold tracking-tight text-gray-900">CMR <span style={{color: COLORS.mossGreen}}>Taberna</span></h1><p className="text-gray-500">Panel de Xestión e Relación con Clientes</p></div>
-          <button onClick={onExit} className="text-sm bg-black text-white px-4 py-2 hover:bg-gray-800 transition-colors uppercase tracking-widest">Saír á Web</button>
+    <div className="min-h-screen bg-[#f4f4f1] text-gray-800 font-sans">
+      <header className="bg-[#0d0f0a] text-white">
+        <div className="max-w-7xl mx-auto px-6 md:px-12 py-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-black tracking-[0.15em]">A RIALA <span className="font-light text-[#8aa64a]">CRM</span></h1>
+            <p className="text-white/40 text-xs tracking-widest uppercase mt-1">Panel de xestión e relación con clientes</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {siteMaintenance !== null && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('config')}
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-[10px] font-bold uppercase tracking-widest border transition-colors ${siteMaintenance ? 'border-amber-400/60 text-amber-300 hover:bg-amber-400/10' : 'border-white/15 text-white/60 hover:text-white'}`}
+                title="Xestionar modo mantemento"
+              >
+                <span className={`h-2 w-2 rounded-full ${siteMaintenance ? 'bg-amber-400 animate-pulse' : 'bg-[#8aa64a]'}`} />
+                {siteMaintenance ? 'Web en mantemento' : 'Web en liña'}
+              </button>
+            )}
+            <button onClick={onExit} className="text-[10px] bg-white text-black px-4 py-2 rounded-full font-bold hover:bg-[#8aa64a] hover:text-white transition-colors uppercase tracking-widest">Ver a web</button>
+            <button onClick={handleLogout} className="text-[10px] border border-white/15 text-white/60 px-4 py-2 rounded-full font-bold hover:text-white hover:border-white/40 transition-colors uppercase tracking-widest">Pechar sesión</button>
+          </div>
         </div>
-        <div className="flex gap-6 border-b border-gray-300 mb-8 overflow-x-auto">
-          {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'config'].map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab as any)} className={`pb-3 uppercase text-xs font-bold tracking-widest transition-colors whitespace-nowrap ${activeTab === tab ? 'border-b-2 border-[#4a5d23] text-[#4a5d23]' : 'text-gray-400 hover:text-gray-600'}`}>
-              {tab === 'dashboard' ? 'Panel Principal' : tab === 'reservations' ? 'Reservas' : tab === 'proposals' ? `Propostas (${projectContactsNewCount || newProposalsCount})` : tab === 'customers' ? 'Clientes' : tab === 'menu' ? 'Xestión Carta' : tab === 'events' ? 'Xestión Eventos' : 'Config'}
+        <nav className="max-w-7xl mx-auto px-6 md:px-12 flex gap-6 overflow-x-auto no-scrollbar">
+          {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'gallery', 'analytics', 'config'].map(tab => (
+            <button key={tab} onClick={() => setActiveTab(tab as any)} className={`pb-3 pt-1 uppercase text-[11px] font-bold tracking-widest transition-colors whitespace-nowrap border-b-2 ${activeTab === tab ? 'border-[#8aa64a] text-white' : 'border-transparent text-white/40 hover:text-white/80'}`}>
+              {tabLabel(tab)}
             </button>
           ))}
-        </div>
+        </nav>
+      </header>
+      <div className="max-w-7xl mx-auto p-6 md:p-12">
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
             {activeTab === 'dashboard' && renderDashboard()}
             {(activeTab === 'dashboard' || activeTab === 'reservations') && renderReservationsTable()}
@@ -2109,6 +2544,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
             {activeTab === 'customers' && renderCustomers()}
             {activeTab === 'menu' && renderMenuManagement()}
             {activeTab === 'events' && renderEventManagement()}
+            {activeTab === 'gallery' && auth && <GalleryAdmin auth={auth} />}
+            {activeTab === 'analytics' && auth && <AnalyticsAdmin auth={auth} />}
             {activeTab === 'config' && renderConfigManagement()}
         </div>
       </div>
