@@ -58,8 +58,6 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = t.meta.title;
-    document.querySelector('meta[name="description"]')?.setAttribute('content', t.meta.description);
   }, [lang, t]);
 
   const value = useMemo(() => ({ lang, setLang, t, locale }), [lang, setLang, t, locale]);

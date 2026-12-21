@@ -229,6 +229,25 @@ export type BackendEventPublicListResponse = {
   nextCursor?: string | null;
 };
 
+export type AnalyticsRow = { key: string; views: number; visitors: number };
+export type AnalyticsSummary = {
+  days: number;
+  views: number;
+  visitors: number;
+  viewsPrev: number;
+  visitorsPrev: number;
+  viewsToday: number;
+  visitorsToday: number;
+  onlineNow: number;
+  daily: Array<{ date: string; views: number; visitors: number }>;
+  sections: AnalyticsRow[];
+  pages: AnalyticsRow[];
+  referrers: AnalyticsRow[];
+  devices: AnalyticsRow[];
+  browsers: AnalyticsRow[];
+  languages: AnalyticsRow[];
+};
+
 export type BackendEventAdminItem = {
   id: string;
   title: string;
@@ -396,6 +415,8 @@ export const backendApi = {
     request<{ id: string; status: 'RECEIVED' }>('/api/v1/contacts/projects', 'POST', payload),
 
   admin: {
+    analyticsSummary: (auth: BasicAuth, days: number) =>
+      request<AnalyticsSummary>(`/api/v1/admin/analytics/summary?days=${days}`, 'GET', undefined, auth),
     listPhotos: (auth: BasicAuth) => request<Array<BackendPhoto>>('/api/v1/admin/photos', 'GET', undefined, auth),
     /** Foto dun prato/viño: ficheiro interno con URL propia, que non sae na galería. */
     uploadMenuImage: (auth: BasicAuth, file: Blob, filename: string) => {

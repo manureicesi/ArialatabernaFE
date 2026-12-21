@@ -8,6 +8,7 @@ import MenuTagsAdmin from './MenuTagsAdmin';
 import NavAdmin from './NavAdmin';
 import ScheduleEditor from './ScheduleEditor';
 import SiteIconAdmin from './SiteIconAdmin';
+import AnalyticsAdmin from './AnalyticsAdmin';
 import GalleryPicker from './GalleryPicker';
 import { prepareImageForUpload } from '../services/imageUpload';
 import { ApiError, apiErrorMessage, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
@@ -69,7 +70,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [auth, setAuth] = useState<BasicAuth | null>(null);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'reservations' | 'customers' | 'menu' | 'events' | 'proposals' | 'gallery' | 'config'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'reservations' | 'customers' | 'menu' | 'events' | 'proposals' | 'gallery' | 'analytics' | 'config'>('dashboard');
 
   const [serviceWindowDate, setServiceWindowDate] = useState('');
   const [serviceWindowDateEnd, setServiceWindowDateEnd] = useState('');
@@ -2408,6 +2409,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       : tab === 'menu' ? 'Xestión Carta'
       : tab === 'events' ? 'Xestión Eventos'
       : tab === 'gallery' ? 'Galería'
+      : tab === 'analytics' ? 'Estatísticas'
       : 'Config';
 
   return (
@@ -2435,7 +2437,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
           </div>
         </div>
         <nav className="max-w-7xl mx-auto px-6 md:px-12 flex gap-6 overflow-x-auto no-scrollbar">
-          {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'gallery', 'config'].map(tab => (
+          {['dashboard', 'reservations', 'proposals', 'customers', 'menu', 'events', 'gallery', 'analytics', 'config'].map(tab => (
             <button key={tab} onClick={() => setActiveTab(tab as any)} className={`pb-3 pt-1 uppercase text-[11px] font-bold tracking-widest transition-colors whitespace-nowrap border-b-2 ${activeTab === tab ? 'border-[#8aa64a] text-white' : 'border-transparent text-white/40 hover:text-white/80'}`}>
               {tabLabel(tab)}
             </button>
@@ -2451,6 +2453,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
             {activeTab === 'menu' && renderMenuManagement()}
             {activeTab === 'events' && renderEventManagement()}
             {activeTab === 'gallery' && auth && <GalleryAdmin auth={auth} />}
+            {activeTab === 'analytics' && auth && <AnalyticsAdmin auth={auth} />}
             {activeTab === 'config' && renderConfigManagement()}
         </div>
       </div>

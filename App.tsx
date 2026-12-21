@@ -16,6 +16,9 @@ import { useNav } from './i18n/NavConfig';
 import GallerySection from './components/GallerySection';
 import HeroBackground from './components/HeroBackground';
 import { Section, MenuItem, EventItem, Reservation, ProjectProposal } from './types';
+import { useSeo } from './services/seo';
+import { seoFor } from './i18n/seo';
+import { trackPageView } from './services/analytics';
 import { backendApi, BackendReservationOut, BackendGallery, BackendPublicPhoto, BackendEventCategory } from './services/backendApi';
 
 const App: React.FC = () => {
@@ -215,6 +218,14 @@ const App: React.FC = () => {
   useEffect(() => {
     refreshSiteStatus();
   }, []);
+
+  useSeo(activeSection, lang, { noindex: !!reservationDetailId });
+
+  // Analítica propia: unha visita por páxina (tamén en mantemento; non conta o CRM).
+  useEffect(() => {
+    if (siteStatus.loading) return;
+    trackPageView(window.location.pathname || '/', lang);
+  }, [activeSection, reservationDetailId, siteStatus.loading]);
 
   // Icona da web (favicon) configurable; funciona tamén en modo mantemento.
   useEffect(() => {
@@ -908,6 +919,7 @@ const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#fbfbfb] text-black font-sans selection:bg-[#4a5d23] flex flex-col">
       <Navbar currentSection={activeSection} onNavigate={navigateToSection} isLightBackground={isLightBackground} />
+      <h1 className="sr-only">{seoFor(lang, activeSection).title}</h1>
       <main className="flex-grow">
         {activeSection === Section.HOME && (
           <div className="animate-in fade-in duration-1000">
