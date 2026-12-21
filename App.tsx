@@ -10,6 +10,7 @@ import Logo from './components/Logo';
 import UpcomingEventsSection from './components/UpcomingEventsSection';
 import MaintenancePage from './components/MaintenancePage';
 import { translateValue, useI18n } from './i18n/LanguageContext';
+import { format } from './i18n/translations';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import AddressLink from './components/AddressLink';
 import { useNav } from './i18n/NavConfig';
@@ -286,6 +287,15 @@ const App: React.FC = () => {
       .then((items) => {
         if (cancelled) return;
         if (!Array.isArray(items)) return;
+
+        const lim = (key: string, fallback: number) => {
+          const n = parseInt(String(items.find((it) => it.key === key)?.value ?? ''), 10);
+          return Number.isFinite(n) && n > 0 ? n : fallback;
+        };
+        const pMin = lim('reservas-min-persoas', 1);
+        const pMax = Math.max(pMin, lim('reservas-max-persoas', 6));
+        setPartyLimits({ min: pMin, max: pMax });
+        setFormGuests((g) => Math.min(pMax, Math.max(pMin, Number.isFinite(g) ? g : pMin)));
 
         const reserva = items.find((it) => it.key === 'reserva-activa');
         if (reserva) {
@@ -588,6 +598,8 @@ const App: React.FC = () => {
   const [formDate, setFormDate] = useState('');
   const [formTime, setFormTime] = useState('');
   const [formGuests, setFormGuests] = useState(2);
+  // Límites de persoas por reserva (configurables desde o CRM)
+  const [partyLimits, setPartyLimits] = useState<{ min: number; max: number }>({ min: 1, max: 6 });
   const [formName, setFormName] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formPhone, setFormPhone] = useState('');
@@ -1158,7 +1170,8 @@ const App: React.FC = () => {
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                           <label className="field-label">{t.reservations.guests}</label>
-                          <input type="number" min="1" max="6" required value={formGuests} onChange={e => setFormGuests(parseInt(e.target.value))} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} />
+                          <input type="number" min={partyLimits.min} max={partyLimits.max} required value={formGuests} onChange={e => setFormGuests(parseInt(e.target.value))} className="field" disabled={!isReservationsEnabled || isSubmittingReservation} data-testid="guests-input" />
+                          <p className="text-xs text-gray-400" data-testid="guests-hint">{format(t.reservations.guestsHint, { min: partyLimits.min, max: partyLimits.max })}</p>
                         </div>
                         <div className="space-y-2">
                           <label className="field-label">{t.reservations.name}</label>

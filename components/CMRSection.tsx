@@ -11,6 +11,7 @@ import ScheduleEditor from './ScheduleEditor';
 import SiteIconAdmin from './SiteIconAdmin';
 import AnalyticsAdmin from './AnalyticsAdmin';
 import SiteFileAdmin from './SiteFileAdmin';
+import ReservationRulesAdmin, { RESERVATION_RULE_KEYS } from './ReservationRulesAdmin';
 import GalleryPicker from './GalleryPicker';
 import { prepareImageForUpload } from '../services/imageUpload';
 import { ApiError, apiErrorMessage, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
@@ -1918,6 +1919,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       {activeTab === 'reservations' && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex flex-col gap-6">
+            {auth && <ReservationRulesAdmin auth={auth} onSaved={() => refreshAvailabilityRange()} />}
+
             <div>
               <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">Xestión de horarios</div>
               <div className="text-sm text-gray-600">Crea xanelas de servizo. Podes usar rangos de datas e dúas quendas diarias.</div>
@@ -2354,7 +2357,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {adminConfigItems.filter((it) => it.key !== 'horario' && it.key !== 'horario-cocina' && it.key !== 'icono-web').map((it) => (
+            {adminConfigItems.filter((it) => it.key !== 'horario' && it.key !== 'horario-cocina' && it.key !== 'icono-web' && !RESERVATION_RULE_KEYS.includes(it.key)).map((it) => (
               <tr key={it.key} className="hover:bg-gray-50">
                 <td className="px-6 py-4 align-top">
                   <div className="font-mono text-xs text-gray-700">{it.key}</div>
