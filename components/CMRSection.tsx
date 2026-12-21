@@ -7,6 +7,7 @@ import EventCategoriesAdmin from './EventCategoriesAdmin';
 import MenuTagsAdmin from './MenuTagsAdmin';
 import NavAdmin from './NavAdmin';
 import ScheduleEditor from './ScheduleEditor';
+import SiteIconAdmin from './SiteIconAdmin';
 import GalleryPicker from './GalleryPicker';
 import { prepareImageForUpload } from '../services/imageUpload';
 import { ApiError, apiErrorMessage, backendApi, BasicAuth, SESSION_AUTH, BackendAdminMenuCategoryNode, BackendAdminReservationItem, BackendAdminCustomerItem, BackendAvailabilityRangeResponse } from '../services/backendApi';
@@ -2221,6 +2222,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
         <ScheduleEditor auth={auth} configKey="horario-cocina" title="Horario da cociña" hint="Amósase na carta (apartado Cociña) e en Reservas." />
       </div>
     )}
+    {auth && <SiteIconAdmin auth={auth} />}
     {auth && <NavAdmin auth={auth} />}
     <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
       <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
@@ -2263,7 +2265,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {adminConfigItems.filter((it) => it.key !== 'horario' && it.key !== 'horario-cocina').map((it) => (
+            {adminConfigItems.filter((it) => it.key !== 'horario' && it.key !== 'horario-cocina' && it.key !== 'icono-web').map((it) => (
               <tr key={it.key} className="hover:bg-gray-50">
                 <td className="px-6 py-4 align-top">
                   <div className="font-mono text-xs text-gray-700">{it.key}</div>

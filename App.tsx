@@ -216,6 +216,38 @@ const App: React.FC = () => {
     refreshSiteStatus();
   }, []);
 
+  // Icona da web (favicon) configurable; funciona tamén en modo mantemento.
+  useEffect(() => {
+    let cancelled = false;
+    backendApi
+      .getConfig()
+      .then((items) => {
+        if (cancelled || !Array.isArray(items)) return;
+        const uid = String(items.find((it) => it.key === 'icono-web')?.value ?? '').trim();
+        if (!/^[0-9a-f]{24}$/i.test(uid)) return;
+        const href = `/api/v1/photos/${uid}/icon`;
+        let link = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'icon';
+          document.head.appendChild(link);
+        }
+        link.type = 'image/png';
+        link.href = href;
+        let apple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+        if (!apple) {
+          apple = document.createElement('link');
+          apple.rel = 'apple-touch-icon';
+          document.head.appendChild(apple);
+        }
+        apple.href = href;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const canSeeSite = !siteStatus.loading && (!siteStatus.maintenance || siteStatus.adminPreview);
 
   // --- DATA STATE ---

@@ -59,6 +59,34 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [previewId, setPreviewId] = useState<number | null>(null);
   const [copied, setCopied] = useState('');
+  const [uploadHidden, setUploadHidden] = useState(false);
+  const [siteIcon, setSiteIcon] = useState('');
+
+  useEffect(() => {
+    backendApi.admin.listConfig(auth).then((rows) => setSiteIcon(String(rows.find((r) => r.key === 'icono-web')?.value ?? ''))).catch(() => {});
+  }, [auth]);
+
+  const setVisibility = async (ids: number[], hidden: boolean) => {
+    setError('');
+    try {
+      await backendApi.admin.setPhotosVisibility(auth, ids, hidden);
+      setPhotos((prev) => prev.map((p) => (ids.includes(p.id) ? { ...p, isHidden: hidden } : p)));
+      flash(hidden ? 'Fotos agochadas da galería pública' : 'Fotos visibles na galería pública');
+    } catch (e) {
+      setError(apiErrorMessage(e, 'Non se puido cambiar a visibilidade.'));
+    }
+  };
+
+  const useAsSiteIcon = async (photo: BackendPhoto) => {
+    setError('');
+    try {
+      await backendApi.admin.setConfig(auth, 'icono-web', photo.uid);
+      setSiteIcon(photo.uid);
+      flash('Icona da web actualizada');
+    } catch (e) {
+      setError(apiErrorMessage(e, 'Non se puido gardar a icona.'));
+    }
+  };
 
   const flash = (msg: string) => {
     setNotice(msg);
@@ -124,7 +152,7 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
 
   // --- subida ---
   const uploadFiles = useCallback(
-    async (files: File[], folderId: number | null) => {
+    async (files: File[], folderId: number | null, hidden = false) => {
       const images = files.filter(isImageFile);
       const skipped = files.length - images.length;
       if (skipped > 0) setError(`${skipped} ficheiro(s) ignorados: só se aceptan imaxes JPG, PNG, WebP ou GIF.`);
@@ -141,7 +169,7 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
         patch(key, { status: 'uploading' });
         try {
           const { blob, filename } = await prepareImageForUpload(images[i]);
-          const photo = await backendApi.admin.uploadPhoto(auth, blob, filename, folderId);
+          const photo = await backendApi.admin.uploadPhoto(auth, blob, filename, folderId, hidden);
           setPhotos((prev) => [photo, ...prev]);
           patch(key, { status: 'done' });
         } catch (e) {
@@ -157,7 +185,7 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
   const onFilesChosen = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (files.length) uploadFiles(files, currentFolderId);
+    if (files.length) uploadFiles(files, currentFolderId, uploadHidden);
   };
 
   // --- mover / borrar / portadas ---
@@ -335,7 +363,7 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
       const files = Array.from(e.dataTransfer.files ?? []);
       if (!files.length) return;
       e.preventDefault();
-      uploadFiles(files, currentFolderId);
+      uploadFiles(files, currentFolderId, uploadHidden);
     },
   };
 
@@ -514,6 +542,10 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
             >
               Subir fotos
             </button>
+            <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+              <input type="checkbox" checked={uploadHidden} onChange={(e) => setUploadHidden(e.target.checked)} data-testid="upload-hidden" />
+              Subir agochadas (non amosar na galería pública)
+            </label>
             <input ref={fileInput} type="file" accept={ACCEPTED_IMAGE_TYPES} multiple className="hidden" onChange={onFilesChosen} data-testid="file-input" />
             <span className="text-xs text-gray-400">
               ou arrastra ficheiros aquí · destino: <strong className="text-gray-600">{folderName(currentFolderId)}</strong>
@@ -563,6 +595,8 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
                 <option value="none" className="text-black">Sen carpeta</option>
                 {folders.map((f) => <option key={f.id} value={f.id} className="text-black">{f.name}</option>)}
               </select>
+              <button type="button" onClick={() => { setVisibility([...selection], true); clearSelection(); }} className="text-xs font-bold uppercase tracking-widest text-white/80 hover:text-white" data-testid="bulk-hide">Agochar</button>
+              <button type="button" onClick={() => { setVisibility([...selection], false); clearSelection(); }} className="text-xs font-bold uppercase tracking-widest text-white/80 hover:text-white" data-testid="bulk-show">Amosar</button>
               <button type="button" onClick={() => deletePhotos([...selection])} className="text-xs font-bold uppercase tracking-widest text-red-300 hover:text-red-200">Borrar</button>
               <button type="button" onClick={clearSelection} className="ml-auto text-xs uppercase tracking-widest text-white/60 hover:text-white">Limpar</button>
             </div>
@@ -613,6 +647,12 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
                     >
                       ✓
                     </button>
+                    {photo.isHidden && (
+                      <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white" title="Non se amosa na galería pública" data-testid="hidden-badge">🚫 oculta</span>
+                    )}
+                    {photo.uid === siteIcon && (
+                      <span className="absolute bottom-1.5 right-1.5 rounded bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-black" title="Icona da web">🌐</span>
+                    )}
                     {photo.isCover && (
                       <span className="absolute right-1.5 top-1.5 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-black" title="Portada">★ {photo.coverOrder}</span>
                     )}
@@ -690,6 +730,24 @@ const GalleryAdmin: React.FC<GalleryAdminProps> = ({ auth }) => {
                 }`}
               >
                 {preview.isCover ? `★ Portada nº ${preview.coverOrder} · quitar` : '☆ Usar como portada'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setVisibility([preview.id], !preview.isHidden)}
+                data-testid="toggle-hidden"
+                className="w-full rounded-lg border border-gray-300 px-4 py-3 text-xs font-bold uppercase tracking-widest text-gray-700 hover:bg-gray-100"
+              >
+                {preview.isHidden ? '👁 Amosar na galería pública' : '🚫 Agochar da galería pública'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => useAsSiteIcon(preview)}
+                data-testid="use-as-icon"
+                className="w-full rounded-lg border border-gray-300 px-4 py-3 text-xs font-bold uppercase tracking-widest text-gray-700 hover:bg-gray-100"
+              >
+                {preview.uid === siteIcon ? '🌐 Icona actual da web' : '🌐 Usar como icona da web'}
               </button>
 
               <button type="button" onClick={() => deletePhotos([preview.id])} className="w-full text-xs font-bold uppercase tracking-widest text-red-600 hover:text-red-800">

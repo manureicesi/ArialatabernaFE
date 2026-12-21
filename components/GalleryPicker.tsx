@@ -92,6 +92,7 @@ const GalleryPicker: React.FC<GalleryPickerProps> = ({ auth, onPick, onClose }) 
                   aria-label={`Elixir ${p.filename}`}
                 >
                   <img src={p.thumbUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform group-hover:scale-105" />
+                  {p.isHidden && <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">🚫</span>}
                 </button>
               ))}
             </div>

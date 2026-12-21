@@ -302,6 +302,7 @@ export type BackendPhoto = {
   sizeBytes: number;
   folderId: number | null;
   isCover: boolean;
+  isHidden?: boolean;
   coverOrder: number;
   url: string;
   thumbUrl: string;
@@ -402,14 +403,17 @@ export const backendApi = {
       form.append('file', file, filename);
       return request<{ url: string; thumbUrl: string }>('/api/v1/admin/menu/image', 'POST', form, auth);
     },
-    uploadPhoto: (auth: BasicAuth, file: Blob, filename: string, folderId: number | null) => {
+    uploadPhoto: (auth: BasicAuth, file: Blob, filename: string, folderId: number | null, hidden = false) => {
       const form = new FormData();
       form.append('file', file, filename);
+      if (hidden) form.append('hidden', 'true');
       if (folderId !== null) form.append('folder_id', String(folderId));
       return request<BackendPhoto>('/api/v1/admin/photos', 'POST', form, auth);
     },
-    updatePhoto: (auth: BasicAuth, id: number, payload: { folderId?: number | null; filename?: string }) =>
+    updatePhoto: (auth: BasicAuth, id: number, payload: { folderId?: number | null; filename?: string; isHidden?: boolean }) =>
       request<BackendPhoto>(`/api/v1/admin/photos/${id}`, 'PUT', payload, auth),
+    setPhotosVisibility: (auth: BasicAuth, ids: number[], hidden: boolean) =>
+      request<{ updated: number }>('/api/v1/admin/photos/visibility', 'POST', { ids, hidden }, auth),
     movePhotos: (auth: BasicAuth, ids: number[], folderId: number | null) =>
       request<{ moved: number }>('/api/v1/admin/photos/move', 'POST', { ids, folderId }, auth),
     deletePhotos: (auth: BasicAuth, ids: number[]) =>
