@@ -179,6 +179,8 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const [menuTagsVersion, setMenuTagsVersion] = useState(0);
   const [isUploadingMenuImage, setIsUploadingMenuImage] = useState(false);
+  const [isUploadingEventImage, setIsUploadingEventImage] = useState(false);
+  const [showEventGalleryPicker, setShowEventGalleryPicker] = useState(false);
   const [showGalleryPicker, setShowGalleryPicker] = useState(false);
   const [menuCategories, setMenuCategories] = useState<Array<BackendAdminMenuCategoryNode>>([]);
   const [isLoadingMenuCategories, setIsLoadingMenuCategories] = useState(false);
@@ -900,35 +902,22 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       setEditMenuIndex(null);
   };
 
-  const handleEventImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const MAX_SIZE = 800;
-      const QUALITY = 0.7;
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-        if (width > MAX_SIZE || height > MAX_SIZE) {
-          if (width > height) {
-            height = Math.round(height * (MAX_SIZE / width));
-            width = MAX_SIZE;
-          } else {
-            width = Math.round(width * (MAX_SIZE / height));
-            height = MAX_SIZE;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const resized = canvas.toDataURL('image/jpeg', QUALITY);
-          setNewEventImage(resized);
-        }
-      };
-      img.src = URL.createObjectURL(file);
+  const handleEventImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file || !auth) return;
+    setIsUploadingEventImage(true);
+    setEventSaveError(null);
+    try {
+      // Sóbese como ficheiro (non base64): o servidor garda a imaxe e devolve a súa URL interna.
+      const { blob, filename } = await prepareImageForUpload(file);
+      const uploaded = await backendApi.admin.uploadMenuImage(auth, blob, filename);
+      setNewEventImage(uploaded.url);
+    } catch (err) {
+      setEventSaveError(apiErrorMessage(err, 'Non se puido subir a imaxe.'));
+    } finally {
+      setIsUploadingEventImage(false);
+      input.value = '';
     }
   };
 
@@ -950,14 +939,14 @@ const CMRSection: React.FC<CMRSectionProps> = ({
               date,
               time,
               description: it.description,
-              image: `/api/v1/events/${it.id}/image`,
+              image: it.imageUrl || `/api/v1/events/${it.id}/image`,
               category: (it.category as any) as EventItem['category'],
               dateStart: it.dateStart,
               dateEnd: it.dateEnd ?? null,
               timezone: it.timezone,
               locationName: it.locationName ?? null,
               isPublished: it.isPublished,
-              imageUrl: `/api/v1/events/${it.id}/image`,
+              imageUrl: it.imageUrl || '',
             };
           });
       setAdminEvents(mapped);
@@ -970,7 +959,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auth) return;
+    if (!auth || isUploadingEventImage) return;
 
     const tz = 'Europe/Madrid';
     const localToUtcIso = (dtLocal: string): string => {
@@ -1028,7 +1017,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       setNewEventTitle(event.title);
       setNewEventDesc(event.description);
       setNewEventCat(event.category);
-      setNewEventImage(event.imageUrl || event.image);
+      setNewEventImage(event.imageUrl || '');
       setNewEventDateStart(utcToLocalInput(event.dateStart, tz));
       setNewEventDateEnd(utcToLocalInput(event.dateEnd, tz));
       setNewEventTimezone(tz);
@@ -1399,7 +1388,21 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   <input type="text" placeholder="Localización (opcional)" value={newEventLocationName} onChange={e => setNewEventLocationName(e.target.value)} className="border p-2 rounded text-sm w-full text-black placeholder-gray-400" />
                   <div className="flex flex-col gap-1 w-full">
                     <label className="text-[10px] uppercase font-bold text-gray-400">Cargar Imaxe</label>
-                    <input type="file" accept="image/*" onChange={handleEventImageUpload} className="border p-1.5 rounded text-xs w-full text-black file:mr-4 file:py-1 file:px-2 file:rounded-sm file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" />
+                    {auth && showEventGalleryPicker && (
+                      <GalleryPicker
+                        auth={auth}
+                        onClose={() => setShowEventGalleryPicker(false)}
+                        onPick={(photo) => {
+                          setNewEventImage(photo.url);
+                          setShowEventGalleryPicker(false);
+                        }}
+                      />
+                    )}
+                    <button type="button" onClick={() => setShowEventGalleryPicker(true)} className="self-start rounded border border-[#4a5d23] px-3 py-1.5 text-[11px] font-bold uppercase tracking-widest text-[#4a5d23] hover:bg-[#4a5d23] hover:text-white transition-colors" data-testid="event-image-gallery">
+                      Elixir da galería
+                    </button>
+                    <input type="file" accept="image/*" data-testid="event-image-file" onChange={handleEventImageUpload} className="border p-1.5 rounded text-xs w-full text-black file:mr-4 file:py-1 file:px-2 file:rounded-sm file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300" />
+                    {isUploadingEventImage && <div className="text-[10px] uppercase font-bold text-gray-400">Subindo imaxe...</div>}
                     {newEventImage && <div className="mt-2 flex items-center gap-2"><img src={newEventImage} alt="Preview" className="w-10 h-10 object-cover rounded border" /><button type="button" onClick={() => setNewEventImage('')} className="text-[10px] text-red-500 uppercase font-bold">Quitar</button></div>}
                   </div>
                   <div className="flex items-center gap-2 p-2">
