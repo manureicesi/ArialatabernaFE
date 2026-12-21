@@ -480,6 +480,8 @@ export const backendApi = {
         undefined,
         auth
       ),
+    markProjectContactUnread: (auth: BasicAuth, id: string) =>
+      request<void>(`/api/v1/admin/contacts/projects/${encodeURIComponent(id)}/unread`, 'POST', undefined, auth),
     deleteProjectContact: (auth: BasicAuth, id: string) =>
       request<void>(`/api/v1/admin/contacts/projects/${encodeURIComponent(id)}`, 'DELETE', undefined, auth),
     /** Arquivo adxunto dunha proposta (só se pide ao abrila, non vai na lista). */

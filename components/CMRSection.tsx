@@ -358,6 +358,23 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     }
   };
 
+  const handleMarkProjectContactUnread = async (id: string) => {
+    if (!auth) return;
+    try {
+      await backendApi.admin.markProjectContactUnread(auth, id);
+      setReadProjectContactIds((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setProjectContacts((prev) => prev.map((x) => (x.id === id ? { ...x, read: false, isRead: false } : x)));
+      setSelectedProjectContact(null);
+      refreshProjectStats();
+    } catch (e) {
+      setProjectContactsError(apiErrorMessage(e, 'Non se puido marcar como non lida.'));
+    }
+  };
+
   const handleDownloadProjectFile = async (id: string) => {
     if (!auth) return;
     try {
@@ -1717,7 +1734,15 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                     </div>
                   </div>
                 </div>
-                <div className="mt-10 flex justify-end border-t border-gray-100 pt-6">
+                <div className="mt-10 flex items-center justify-between gap-4 border-t border-gray-100 pt-6">
+                  <button
+                    type="button"
+                    onClick={() => handleMarkProjectContactUnread(selectedProjectContact.id)}
+                    data-testid="proposal-unread"
+                    className="text-xs font-bold uppercase tracking-widest text-[#4a5d23] hover:text-[#2f3c15]"
+                  >
+                    Marcar como non lida
+                  </button>
                   <button
                     type="button"
                     disabled={isDeletingProjectContact}
