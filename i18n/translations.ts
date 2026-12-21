@@ -26,9 +26,9 @@ export type LegalBlock = { h?: string; p?: string; ul?: string[] };
 
 const gl = {
   meta: {
-    title: 'A Riala Taberna · Zona dos Viños, A Estrada',
+    title: 'A Riala Taberna · Zona dos Viños, Vedra',
     description:
-      'A Riala Taberna: gastronomía, cultura e viños no corazón da Estrada. Consulta a carta, a axenda cultural e reserva a túa mesa.',
+      'A Riala Taberna: gastronomía, cultura e viños no corazón de Vedra. Consulta a carta, a axenda cultural e reserva a túa mesa.',
   },
   common: {
     language: 'Idioma',
@@ -73,7 +73,7 @@ const gl = {
   },
   events: {
     title: 'Axenda',
-    subtitle: 'Cultura viva na Estrada',
+    subtitle: 'Cultura viva en Vedra',
     upcomingTitle: 'Próximos encontros',
     seeAll: 'Ver axenda completa',
     empty: 'Non hai eventos nesta categoría polo de agora.',
@@ -128,7 +128,7 @@ const gl = {
     groupsNote: 'Para mesas de máis de 6 persoas ou eventos privados, por favor contacta directamente por teléfono.',
     phone: 'Tel.',
     mail: 'Correo',
-    address: 'Zona dos Viños, A Estrada',
+    address: 'Zona dos Viños, Vedra',
     disabledTitle: 'Reservas non dispoñibles',
     disabledText: 'Neste momento as reservas están desactivadas. Por favor, contacta connosco por teléfono ou correo electrónico.',
     date: 'Data',
@@ -213,7 +213,7 @@ const gl = {
   },
   careers: {
     title: 'Equipo',
-    text: 'Buscamos persoas con paixón pola hostalaría e a cultura que queiran formar parte dun proxecto diferente na Estrada.',
+    text: 'Buscamos persoas con paixón pola hostalaría e a cultura que queiran formar parte dun proxecto diferente en Vedra.',
     cta: 'Envíanos o teu CV',
   },
   footer: {
@@ -329,9 +329,9 @@ export type Messages = typeof gl;
 
 const es: Messages = {
   meta: {
-    title: 'A Riala Taberna · Zona dos Viños, A Estrada',
+    title: 'A Riala Taberna · Zona dos Viños, Vedra',
     description:
-      'A Riala Taberna: gastronomía, cultura y vinos en el corazón de A Estrada. Consulta la carta, la agenda cultural y reserva tu mesa.',
+      'A Riala Taberna: gastronomía, cultura y vinos en el corazón de Vedra. Consulta la carta, la agenda cultural y reserva tu mesa.',
   },
   common: {
     language: 'Idioma',
@@ -376,7 +376,7 @@ const es: Messages = {
   },
   events: {
     title: 'Agenda',
-    subtitle: 'Cultura viva en A Estrada',
+    subtitle: 'Cultura viva en Vedra',
     upcomingTitle: 'Próximos encuentros',
     seeAll: 'Ver agenda completa',
     empty: 'Por ahora no hay eventos en esta categoría.',
@@ -431,7 +431,7 @@ const es: Messages = {
     groupsNote: 'Para mesas de más de 6 personas o eventos privados, por favor, contacta directamente por teléfono.',
     phone: 'Tel.',
     mail: 'Correo',
-    address: 'Zona dos Viños, A Estrada',
+    address: 'Zona dos Viños, Vedra',
     disabledTitle: 'Reservas no disponibles',
     disabledText: 'En este momento las reservas están desactivadas. Por favor, contacta con nosotros por teléfono o correo electrónico.',
     date: 'Fecha',
@@ -516,7 +516,7 @@ const es: Messages = {
   },
   careers: {
     title: 'Equipo',
-    text: 'Buscamos personas con pasión por la hostelería y la cultura que quieran formar parte de un proyecto diferente en A Estrada.',
+    text: 'Buscamos personas con pasión por la hostelería y la cultura que quieran formar parte de un proyecto diferente en Vedra.',
     cta: 'Envíanos tu CV',
   },
   footer: {
@@ -630,9 +630,9 @@ const es: Messages = {
 
 const en: Messages = {
   meta: {
-    title: 'A Riala Taberna · Zona dos Viños, A Estrada',
+    title: 'A Riala Taberna · Zona dos Viños, Vedra',
     description:
-      'A Riala Taberna: food, culture and wine in the heart of A Estrada, Galicia. Browse the menu, see what’s on and book your table.',
+      'A Riala Taberna: food, culture and wine in the heart of Vedra, Galicia. Browse the menu, see what’s on and book your table.',
   },
   common: {
     language: 'Language',
@@ -677,7 +677,7 @@ const en: Messages = {
   },
   events: {
     title: 'What’s on',
-    subtitle: 'Living culture in A Estrada',
+    subtitle: 'Living culture in Vedra',
     upcomingTitle: 'Upcoming events',
     seeAll: 'See full programme',
     empty: 'There are no events in this category at the moment.',
@@ -732,7 +732,7 @@ const en: Messages = {
     groupsNote: 'For tables of more than 6 people or private events, please contact us directly by phone.',
     phone: 'Tel.',
     mail: 'Email',
-    address: 'Zona dos Viños, A Estrada',
+    address: 'Zona dos Viños, Vedra',
     disabledTitle: 'Bookings unavailable',
     disabledText: 'Online bookings are currently disabled. Please contact us by phone or email.',
     date: 'Date',
@@ -817,7 +817,7 @@ const en: Messages = {
   },
   careers: {
     title: 'Our team',
-    text: 'We are looking for people with a passion for hospitality and culture who want to be part of a different kind of project in A Estrada.',
+    text: 'We are looking for people with a passion for hospitality and culture who want to be part of a different kind of project in Vedra.',
     cta: 'Send us your CV',
   },
   footer: {
