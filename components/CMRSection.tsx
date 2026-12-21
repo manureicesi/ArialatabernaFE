@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Reservation, MenuItem, EventItem, ProjectProposal, EventCategory } from '../types';
 import { COLORS } from '../constants';
@@ -317,7 +318,70 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const [customers, setCustomers] = useState<BackendAdminCustomerItem[]>([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(false);
 
-  const projectContactsNewCount = useMemo(() => projectContacts.length, [projectContacts]);
+  const [projectContactsError, setProjectContactsError] = useState('');
+  const [isDeletingProjectContact, setIsDeletingProjectContact] = useState(false);
+
+  const refreshProjectStats = () => {
+    if (!auth) return;
+    backendApi.admin
+      .getProjectContactsStats(auth)
+      .then((res) => setProjectContactsStats({ total: Number(res?.total ?? 0), unread: Number(res?.unread ?? 0) }))
+      .catch(() => setProjectContactsStats(null));
+  };
+
+  const loadProjectContacts = () => {
+    if (!auth) return;
+    setIsLoadingProjectContacts(true);
+    setProjectContactsError('');
+    backendApi.admin
+      .listProjectContacts(auth, 100, 0)
+      .then((res) => setProjectContacts(Array.isArray(res.items) ? res.items : []))
+      .catch((e) => {
+        setProjectContacts([]);
+        setProjectContactsError(apiErrorMessage(e, 'Non se puido cargar a lista de propostas.'));
+      })
+      .finally(() => setIsLoadingProjectContacts(false));
+  };
+
+  const handleDeleteProjectContact = async (id: string) => {
+    if (!auth || !window.confirm('Borrar esta proposta? Non se pode desfacer.')) return;
+    setIsDeletingProjectContact(true);
+    try {
+      await backendApi.admin.deleteProjectContact(auth, id);
+      setProjectContacts((prev) => prev.filter((x) => x.id !== id));
+      setSelectedProjectContact(null);
+      refreshProjectStats();
+    } catch (e) {
+      setProjectContactsError(apiErrorMessage(e, 'Non se puido borrar a proposta.'));
+    } finally {
+      setIsDeletingProjectContact(false);
+    }
+  };
+
+  const handleDownloadProjectFile = async (id: string) => {
+    if (!auth) return;
+    try {
+      const { blob, filename } = await backendApi.admin.downloadProjectContactFile(auth, id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      setProjectContactsError(apiErrorMessage(e, 'Non se puido descargar o arquivo.'));
+    }
+  };
+
+  const projectContactsNewCount = projectContactsStats?.unread ?? 0;
+
+  /** Data/hora lexible (o backend manda UTC sen zona, p. ex. 2026-12-21T09:56:19.196147). */
+  const formatLeadDate = (iso: string) => {
+    const d = new Date(/[Zz]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z');
+    return isNaN(d.getTime()) ? iso : d.toLocaleString('gl-ES', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+  };
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -345,19 +409,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
     if (!auth) return;
 
-    if (activeTab === 'dashboard') {
-      backendApi.admin
-        .getProjectContactsStats(auth)
-        .then((res) => {
-          setProjectContactsStats({
-            total: Number(res?.total ?? 0),
-            unread: Number(res?.unread ?? 0),
-          });
-        })
-        .catch(() => {
-          setProjectContactsStats(null);
-        });
-    }
+    refreshProjectStats();
 
     if (activeTab === 'dashboard' || activeTab === 'reservations') {
       refreshAdminReservations(auth);
@@ -423,18 +475,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
     }
 
     if (activeTab === 'proposals') {
-      setIsLoadingProjectContacts(true);
-      backendApi.admin
-        .listProjectContacts(auth, 100, 0)
-        .then((res) => {
-          setProjectContacts(Array.isArray(res.items) ? res.items : []);
-        })
-        .catch(() => {
-          setProjectContacts([]);
-        })
-        .finally(() => {
-          setIsLoadingProjectContacts(false);
-        });
+      loadProjectContacts();
     }
 
     if (activeTab === 'customers') {
@@ -1096,11 +1137,11 @@ const CMRSection: React.FC<CMRSectionProps> = ({
       </div>
       <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
         <div className="text-gray-500 text-xs font-bold uppercase tracking-widest mb-2">Novas Propostas</div>
-        <div className="text-3xl font-bold text-blue-600">{projectContactsStats?.unread ?? newProposalsCount}</div>
+        <div className="text-3xl font-bold text-blue-600">{projectContactsStats?.unread ?? 0}</div>
       </div>
       <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
         <div className="text-gray-500 text-xs font-bold uppercase tracking-widest mb-2">Propostas Totais</div>
-        <div className="text-3xl font-bold text-green-600">{projectContactsStats?.total ?? confirmedCount}</div>
+        <div className="text-3xl font-bold text-green-600">{projectContactsStats?.total ?? 0}</div>
       </div>
     </div>
   );
@@ -1474,6 +1515,12 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const renderProposalsManagement = () => (
       <div className="bg-white rounded-lg shadow-sm overflow-hidden border border-gray-200">
+        {projectContactsError && (
+          <div className="flex items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-6 py-3 text-sm text-red-700" role="alert">
+            <span>{projectContactsError}</span>
+            <button type="button" onClick={loadProjectContacts} className="text-xs font-bold uppercase tracking-widest underline">Reintentar</button>
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-gray-50 text-gray-500 font-bold uppercase text-xs">
@@ -1515,7 +1562,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                       }
                     }}
                   >
-                    <td className="px-6 py-4 text-gray-500 whitespace-nowrap">{lead.createdAt}</td>
+                    <td className="px-6 py-4 text-gray-500 whitespace-nowrap">{formatLeadDate(lead.createdAt)}</td>
                     <td className="px-6 py-4">
                       <div className={`${isUnread ? 'font-black' : 'font-bold'} text-black flex items-center gap-3`}>
                         <span>{lead.name}</span>
@@ -1558,19 +1605,19 @@ const CMRSection: React.FC<CMRSectionProps> = ({
           </table>
         </div>
 
-        {selectedProjectContact && (
+        {selectedProjectContact && createPortal(
           <div
             className="fixed inset-0 z-[130] flex items-center justify-center p-4 md:p-8 animate-in fade-in duration-300"
             onClick={() => setSelectedProjectContact(null)}
           >
             <div className="absolute inset-0 bg-black/90 backdrop-blur-sm"></div>
             <div
-              className="relative bg-white max-w-5xl w-full overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 rounded-sm"
+              className="relative bg-white max-w-5xl w-full max-h-[90vh] overflow-y-auto shadow-2xl rounded-sm" data-testid="proposal-modal"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 onClick={() => setSelectedProjectContact(null)}
-                className="absolute top-4 right-4 z-10 bg-black text-white p-2 hover:bg-[#4a5d23] transition-colors rounded-full"
+                className="sticky top-4 float-right mr-4 mt-4 z-10 bg-black text-white p-2 hover:bg-[#4a5d23] transition-colors rounded-full"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -1582,7 +1629,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                   <div>
                     <div className="text-[#4a5d23] font-bold text-xs uppercase tracking-[0.3em] mb-2">Proposta</div>
                     <h3 className="text-3xl md:text-4xl font-black uppercase tracking-tighter leading-tight">{selectedProjectContact.subject}</h3>
-                    <div className="text-gray-400 text-xs uppercase tracking-widest mt-3">{selectedProjectContact.createdAt}</div>
+                    <div className="text-gray-400 text-xs uppercase tracking-widest mt-3">{formatLeadDate(selectedProjectContact.createdAt)}</div>
                   </div>
                   <div className="text-right">
                     <div className="text-xs uppercase tracking-widest text-gray-400">Fonte</div>
@@ -1650,18 +1697,17 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                             </div>
                           )}
 
-                          {(selectedProjectContact as any).proposalFileBase64 && (
+                          {(selectedProjectContact as any).proposalHasFile && (
                             <div>
-                              <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold mb-2">Arquivo (base64)</div>
-                              <a
-                                href={(selectedProjectContact as any).proposalFileBase64}
-                                download={`proposta_${selectedProjectContact.id}.pdf`}
-                                target="_blank"
-                                rel="noreferrer"
+                              <div className="text-[10px] uppercase tracking-widest text-gray-400 font-bold mb-2">Arquivo adxunto</div>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadProjectFile(selectedProjectContact.id)}
+                                data-testid="proposal-download"
                                 className="inline-block text-xs font-bold uppercase tracking-widest bg-black text-white px-4 py-2 hover:bg-[#4a5d23] transition-colors"
                               >
-                                Descargar PDF
-                              </a>
+                                Descargar arquivo
+                              </button>
                             </div>
                           )}
                         </div>
@@ -1671,9 +1717,21 @@ const CMRSection: React.FC<CMRSectionProps> = ({
                     </div>
                   </div>
                 </div>
+                <div className="mt-10 flex justify-end border-t border-gray-100 pt-6">
+                  <button
+                    type="button"
+                    disabled={isDeletingProjectContact}
+                    onClick={() => handleDeleteProjectContact(selectedProjectContact.id)}
+                    data-testid="proposal-delete"
+                    className="text-xs font-bold uppercase tracking-widest text-red-600 hover:text-red-800 disabled:opacity-50"
+                  >
+                    {isDeletingProjectContact ? 'Borrando...' : 'Borrar proposta'}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
   );
@@ -2406,7 +2464,7 @@ const CMRSection: React.FC<CMRSectionProps> = ({
   const tabLabel = (tab: string) =>
     tab === 'dashboard' ? 'Panel Principal'
       : tab === 'reservations' ? 'Reservas'
-      : tab === 'proposals' ? `Propostas (${projectContactsNewCount || newProposalsCount})`
+      : tab === 'proposals' ? `Propostas (${projectContactsNewCount})`
       : tab === 'customers' ? 'Clientes'
       : tab === 'menu' ? 'Xestión Carta'
       : tab === 'events' ? 'Xestión Eventos'

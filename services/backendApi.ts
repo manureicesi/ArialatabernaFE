@@ -480,6 +480,19 @@ export const backendApi = {
         undefined,
         auth
       ),
+    deleteProjectContact: (auth: BasicAuth, id: string) =>
+      request<void>(`/api/v1/admin/contacts/projects/${encodeURIComponent(id)}`, 'DELETE', undefined, auth),
+    /** Arquivo adxunto dunha proposta (só se pide ao abrila, non vai na lista). */
+    downloadProjectContactFile: async (auth: BasicAuth, id: string): Promise<{ blob: Blob; filename: string }> => {
+      const authHeader = toBasicAuthHeader(auth);
+      const res = await fetch(`/api/v1/admin/contacts/projects/${encodeURIComponent(id)}/file`, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', ...(authHeader ? { Authorization: authHeader } : {}) },
+      });
+      if (!res.ok) throw new ApiError(await res.text().catch(() => ''), res.status);
+      const m = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') || '');
+      return { blob: await res.blob(), filename: m?.[1] || `proposta_${id}` };
+    },
     getProjectContactsStats: (auth: BasicAuth) =>
       request<BackendAdminProjectContactStatsResponse>('/api/v1/admin/contacts/projects/stats', 'GET', undefined, auth),
     markProjectContactRead: (auth: BasicAuth, id: string) =>
