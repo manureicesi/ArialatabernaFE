@@ -561,6 +561,20 @@ export const backendApi = {
       return request<void>(`/api/v1/admin/schedule/windows?${qs.toString()}`, 'DELETE', undefined, auth);
     },
 
+    createReservation: (
+      auth: BasicAuth,
+      payload: {
+        date: string;
+        time: string;
+        partySize: number;
+        customer: { name: string; phone?: string | null; email?: string | null };
+        notes?: string | null;
+        status?: 'PENDING' | 'CONFIRMED';
+        ignoreLimits?: boolean;
+        sendEmail?: boolean;
+      }
+    ) => request<BackendReservationOut>('/api/v1/admin/reservations', 'POST', payload, auth),
+
     listReservations: (
       auth: BasicAuth,
       limit = 100,

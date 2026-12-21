@@ -11,6 +11,7 @@ import ScheduleEditor from './ScheduleEditor';
 import SiteIconAdmin from './SiteIconAdmin';
 import AnalyticsAdmin from './AnalyticsAdmin';
 import SiteFileAdmin from './SiteFileAdmin';
+import ReservationCreateAdmin from './ReservationCreateAdmin';
 import ReservationRulesAdmin, { RESERVATION_RULE_KEYS } from './ReservationRulesAdmin';
 import GalleryPicker from './GalleryPicker';
 import { prepareImageForUpload } from '../services/imageUpload';
@@ -1764,6 +1765,9 @@ const CMRSection: React.FC<CMRSectionProps> = ({
 
   const renderReservationsTable = () => (
     <div className="space-y-4">
+      {activeTab === 'reservations' && auth && (
+        <ReservationCreateAdmin auth={auth} onCreated={() => { refreshAdminReservations(auth); refreshAvailabilityRange(); }} />
+      )}
       {activeTab === 'reservations' && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-3" data-testid="reservation-search">
           <div className="flex flex-wrap items-center gap-2">

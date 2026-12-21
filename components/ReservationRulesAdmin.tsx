@@ -35,6 +35,7 @@ const ReservationRulesAdmin: React.FC<{ auth: BasicAuth; onSaved?: () => void }>
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     backendApi.admin
@@ -83,9 +84,18 @@ const ReservationRulesAdmin: React.FC<{ auth: BasicAuth; onSaved?: () => void }>
   };
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-gray-50 p-4" data-testid="reservation-rules">
-      <div className="text-xs uppercase tracking-widest text-gray-400 font-bold">Regras das reservas</div>
-      <div className="mb-4 text-sm text-gray-600">Límites que se aplican ao reservar desde a web.</div>
+    <div className="rounded-xl border border-gray-200 bg-white" data-testid="reservation-rules">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} data-testid="rules-toggle" className="flex w-full items-center justify-between px-6 py-4 text-left">
+        <div>
+          <div className="text-xs font-bold uppercase tracking-widest text-gray-400">Regras das reservas</div>
+          <div className="text-sm text-gray-600">
+            {saved['reservas-max-por-slot']} reservas/slot · {saved['reservas-min-persoas']}–{saved['reservas-max-persoas']} persoas · slots de {saved['reservas-duracion-slot']} min
+          </div>
+        </div>
+        <span className="text-gray-400">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+      <div className="border-t border-gray-100 px-6 pb-6 pt-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {FIELDS.map((f) => (
           <label key={f.key} className="block">
@@ -113,6 +123,8 @@ const ReservationRulesAdmin: React.FC<{ auth: BasicAuth; onSaved?: () => void }>
         {msg && <span className="text-xs text-green-700" role="status">{msg}</span>}
         {error && <span className="text-xs text-red-700" role="alert">{error}</span>}
       </div>
+      </div>
+      )}
     </div>
   );
 };
