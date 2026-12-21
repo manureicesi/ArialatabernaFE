@@ -61,7 +61,7 @@ const gl = {
     ctaMenu: 'Descubrir a carta',
     scrollCue: 'Descubrir',
     intro:
-      'No corazón da Estrada, recuperamos a esencia das tabernas de sempre cunha ollada contemporánea. Un punto de encontro cultural onde o produto galego e os viños de autor son os protagonistas.',
+      'En plena Carballeira do Souto, en Vedra, nace unha nova forma de entender a taberna. Un lugar onde a cociña viaxa, o produto importa e o viño ten moito que contar. Gastronomía sen fronteiras, cultura e música arredor dunha mesma mesa. Benvidas e benvidos á Riala.',
     schedule: 'Horario',
     pillarFoodTitle: 'Cociña',
     pillarFoodText: 'Sabores auténticos e honestos con materia prima de proximidade.',
@@ -364,7 +364,7 @@ const es: Messages = {
     ctaMenu: 'Descubrir la carta',
     scrollCue: 'Descubrir',
     intro:
-      'En el corazón de A Estrada, recuperamos la esencia de las tabernas de siempre con una mirada contemporánea. Un punto de encuentro cultural donde el producto gallego y los vinos de autor son los protagonistas.',
+      'En plena Carballeira do Souto, en Vedra, nace una nueva forma de entender la taberna. Un lugar donde la cocina viaja, el producto importa y el vino tiene mucho que contar. Gastronomía sin fronteras, cultura y música alrededor de una misma mesa. Bienvenidas y bienvenidos a la Riala.',
     schedule: 'Horario',
     pillarFoodTitle: 'Cocina',
     pillarFoodText: 'Sabores auténticos y honestos con materia prima de proximidad.',
@@ -665,7 +665,7 @@ const en: Messages = {
     ctaMenu: 'Explore the menu',
     scrollCue: 'Discover',
     intro:
-      'In the heart of A Estrada, we bring back the spirit of the traditional tavern with a contemporary outlook. A cultural meeting point where Galician produce and signature wines take centre stage.',
+      'In the heart of Carballeira do Souto, in Vedra, a new way of understanding the tavern is born. A place where the kitchen travels, the produce matters and the wine has plenty to tell. Food without borders, culture and music around one table. Welcome to Riala.',
     schedule: 'Opening hours',
     pillarFoodTitle: 'Kitchen',
     pillarFoodText: 'Honest, authentic flavours made with locally sourced ingredients.',
